@@ -1,0 +1,267 @@
+(function (global) {
+  "use strict";
+
+  const TileMemory = (global.TileMemory = global.TileMemory || {});
+
+  /**
+   * Shuffles an array in place using Fisher-Yates.
+   * @template T
+   * @param {T[]} items
+   * @param {() => number} rng
+   * @returns {T[]}
+   */
+  function shuffleInPlace(items, rng) {
+    for (let i = items.length - 1; i > 0; i -= 1) {
+      const j = Math.floor(rng() * (i + 1));
+      const tmp = items[i];
+      items[i] = items[j];
+      items[j] = tmp;
+    }
+    return items;
+  }
+
+  /**
+   * Computes shortest orthogonal step count from (startRow, startCol) to goal
+   * avoiding any tile ids in blockedIds. Returns Infinity if unreachable.
+   * @param {object} boardGrid
+   * @param {number} startRow
+   * @param {number} startCol
+   * @param {Set<string>} blockedIds
+   * @returns {number}
+   */
+  function bfsDistanceToGoal(boardGrid, startRow, startCol, blockedIds) {
+    const goal = boardGrid.destination;
+    const startId = `${startRow}-${startCol}`;
+    if (blockedIds.has(startId)) {
+      return Infinity;
+    }
+    if (startRow === goal.row && startCol === goal.col) {
+      return 0;
+    }
+
+    const visited = new Set(blockedIds);
+    visited.add(startId);
+    const queue = [{ row: startRow, col: startCol, dist: 0 }];
+
+    while (queue.length > 0) {
+      const current = queue.shift();
+      for (const neighbor of boardGrid.getNeighbors(current.row, current.col)) {
+        if (visited.has(neighbor.id)) {
+          continue;
+        }
+        const nextDist = current.dist + 1;
+        if (neighbor.row === goal.row && neighbor.col === goal.col) {
+          return nextDist;
+        }
+        visited.add(neighbor.id);
+        queue.push({ row: neighbor.row, col: neighbor.col, dist: nextDist });
+      }
+    }
+
+    return Infinity;
+  }
+
+  /**
+   * Generates a guaranteed valid safe path from Start to Destination and populates
+   * internal SAFE and TRAP tile classifications while keeping all tiles hidden.
+   */
+  class TileGenerator {
+    /**
+     * @param {() => number} [rng]
+     */
+    constructor(rng) {
+      this.rng = typeof rng === "function" ? rng : Math.random;
+    }
+
+    /**
+     * Populates boardGrid with hidden SAFE and TRAP tiles and at least one
+     * reachable orthogonal path from Start to Destination.
+     * @param {object} boardGrid
+     * @returns {object}
+     */
+    populateBoard(boardGrid) {
+      const { TILE_TYPES, getLevelMetrics } = TileMemory;
+      boardGrid.reset();
+
+      const metrics = getLevelMetrics(boardGrid.level);
+      const minPathLen =
+        Math.abs(boardGrid.start.row - boardGrid.destination.row) +
+        Math.abs(boardGrid.start.col - boardGrid.destination.col) +
+        1;
+
+      const safeBudget = Math.max(minPathLen, metrics.safeCount);
+      const path = this._buildGuaranteedPath(boardGrid, safeBudget);
+
+      const pathIds = new Set();
+      for (const step of path) {
+        boardGrid.setTileType(step.row, step.col, TILE_TYPES.SAFE);
+        pathIds.add(`${step.row}-${step.col}`);
+      }
+      boardGrid.setSafePath(path);
+
+      // Partition all non-path tiles into remaining SAFE tiles and TRAP tiles.
+      const remainingTiles = [];
+      boardGrid.forEachTile((tile) => {
+        if (!pathIds.has(tile.id)) {
+          remainingTiles.push(tile);
+        }
+      });
+
+      shuffleInPlace(remainingTiles, this.rng);
+
+      const extraSafeNeeded = Math.max(0, safeBudget - path.length);
+      remainingTiles.forEach((tile, index) => {
+        const type = index < extraSafeNeeded ? TILE_TYPES.SAFE : TILE_TYPES.TRAP;
+        boardGrid.setTileType(tile.row, tile.col, type);
+      });
+
+      // Defense-in-depth: guarantee reachability even under unexpected configurations.
+      if (!boardGrid.hasValidSafePath()) {
+        this._applyDeterministicFallback(boardGrid);
+      }
+
+      return boardGrid;
+    }
+
+    /**
+     * Performs a bounded self-avoiding random walk from Start to Destination,
+     * validating via BFS at every step that the Destination remains reachable
+     * within the remaining safe tile budget.
+     * @param {object} boardGrid
+     * @param {number} maxBudget
+     * @returns {Array<{ row: number, col: number }>}
+     */
+    _buildGuaranteedPath(boardGrid, maxBudget) {
+      const { start, destination } = boardGrid;
+      const path = [{ row: start.row, col: start.col }];
+      const visited = new Set([`${start.row}-${start.col}`]);
+
+      let current = { row: start.row, col: start.col };
+      let remainingBudget = maxBudget - 1;
+
+      while (current.row !== destination.row || current.col !== destination.col) {
+        const candidates = [];
+
+        for (const neighbor of boardGrid.getNeighbors(current.row, current.col)) {
+          if (visited.has(neighbor.id)) {
+            continue;
+          }
+          const distToGoal = bfsDistanceToGoal(
+            boardGrid,
+            neighbor.row,
+            neighbor.col,
+            visited
+          );
+          if (distToGoal <= remainingBudget - 1) {
+            candidates.push({
+              row: neighbor.row,
+              col: neighbor.col,
+              id: neighbor.id,
+              distToGoal,
+            });
+          }
+        }
+
+        if (candidates.length === 0) {
+          return this._buildShortestPath(boardGrid);
+        }
+
+        const chosen = this._pickCandidate(candidates, remainingBudget);
+        path.push({ row: chosen.row, col: chosen.col });
+        visited.add(chosen.id);
+        current = { row: chosen.row, col: chosen.col };
+        remainingBudget -= 1;
+      }
+
+      return path;
+    }
+
+    /**
+     * Selects among admissible next steps, preferring progress toward the goal
+     * while allowing varied detours when extra safe budget is available.
+     * @param {Array<{ row: number, col: number, id: string, distToGoal: number }>} candidates
+     * @param {number} remainingBudget
+     * @returns {object}
+     */
+    _pickCandidate(candidates, remainingBudget) {
+      if (candidates.length === 1) {
+        return candidates[0];
+      }
+
+      const minDist = Math.min(...candidates.map((c) => c.distToGoal));
+      const slack = remainingBudget - 1 - minDist;
+
+      // With no slack left, choose randomly among shortest-path steps;
+      // with slack available, weight slightly toward progress while allowing detours.
+      const weighted = candidates.map((candidate) => {
+        const extraSteps = candidate.distToGoal - minDist;
+        if (slack <= 0) {
+          return { candidate, weight: extraSteps === 0 ? 1 : 0 };
+        }
+        const weight = extraSteps === 0 ? 3 : 1.4;
+        return { candidate, weight };
+      });
+
+      const totalWeight = weighted.reduce((sum, item) => sum + item.weight, 0);
+      let roll = this.rng() * totalWeight;
+      for (const item of weighted) {
+        roll -= item.weight;
+        if (roll <= 0) {
+          return item.candidate;
+        }
+      }
+
+      return candidates[0];
+    }
+
+    /**
+     * Builds a guaranteed shortest Manhattan path from Start to Destination.
+     * @param {object} boardGrid
+     * @returns {Array<{ row: number, col: number }>}
+     */
+    _buildShortestPath(boardGrid) {
+      const path = [];
+      let r = boardGrid.start.row;
+      let c = boardGrid.start.col;
+      path.push({ row: r, col: c });
+
+      while (r !== boardGrid.destination.row || c !== boardGrid.destination.col) {
+        const canStepRow = r !== boardGrid.destination.row;
+        const canStepCol = c !== boardGrid.destination.col;
+        if (canStepRow && (!canStepCol || this.rng() < 0.5)) {
+          r += r > boardGrid.destination.row ? -1 : 1;
+        } else if (canStepCol) {
+          c += c < boardGrid.destination.col ? 1 : -1;
+        }
+        path.push({ row: r, col: c });
+      }
+
+      return path;
+    }
+
+    /**
+     * Deterministic fallback ensuring a reachable path and trap tiles exist.
+     * @param {object} boardGrid
+     */
+    _applyDeterministicFallback(boardGrid) {
+      const { TILE_TYPES } = TileMemory;
+      boardGrid.reset();
+
+      const path = this._buildShortestPath(boardGrid);
+      const pathIds = new Set();
+      for (const step of path) {
+        boardGrid.setTileType(step.row, step.col, TILE_TYPES.SAFE);
+        pathIds.add(`${step.row}-${step.col}`);
+      }
+      boardGrid.setSafePath(path);
+
+      boardGrid.forEachTile((tile) => {
+        if (!pathIds.has(tile.id)) {
+          boardGrid.setTileType(tile.row, tile.col, TILE_TYPES.TRAP);
+        }
+      });
+    }
+  }
+
+  TileMemory.TileGenerator = TileGenerator;
+})(window);

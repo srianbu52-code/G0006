@@ -4,16 +4,28 @@
   const TileMemory = (global.TileMemory = global.TileMemory || {});
 
   /**
-   * Application shell controller managing screens, board grid, canvas sizing, and level UI.
+   * Application shell controller managing screens, board generation, canvas sizing, and level UI.
    */
   class TileMemoryApp {
     constructor() {
       this.activeLevel = TileMemory.getLevelById(1);
-      this.boardGrid = new TileMemory.BoardGrid(this.activeLevel);
+      this.tileGenerator = new TileMemory.TileGenerator();
+      this.boardGrid = this._createPopulatedBoard(this.activeLevel);
       this.currentScreen = "menu";
       this.canvasManager = null;
       this.renderer = null;
       this.hudManager = null;
+    }
+
+    /**
+     * Builds a BoardGrid for the given level and populates hidden safe/trap tiles
+     * with a guaranteed reachable path from Start to Destination.
+     * @param {object} level
+     * @returns {object}
+     */
+    _createPopulatedBoard(level) {
+      const board = new TileMemory.BoardGrid(level);
+      return this.tileGenerator.populateBoard(board);
     }
 
     /**
@@ -66,12 +78,12 @@
     }
 
     /**
-     * Switches the active level configuration, rebuilds the BoardGrid, and updates UI + canvas.
+     * Switches the active level configuration, generates a valid board, and updates UI + canvas.
      * @param {number} levelId
      */
     selectLevel(levelId) {
       this.activeLevel = TileMemory.getLevelById(levelId);
-      this.boardGrid = new TileMemory.BoardGrid(this.activeLevel);
+      this.boardGrid = this._createPopulatedBoard(this.activeLevel);
       this.hudManager.updateActiveLevel(this.activeLevel);
       if (this.currentScreen === "game") {
         this.render();

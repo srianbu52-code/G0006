@@ -339,7 +339,7 @@
       }
 
       if (this.elements.boardStatusPill) {
-        this.elements.boardStatusPill.textContent = `Level ${level.id} (${level.name}) Ready — Gameplay coming next`;
+        this.elements.boardStatusPill.textContent = `Level ${level.id} (${level.name}) • Hidden safe path & traps prepared`;
       }
 
       if (this.elements.specGrid) {
