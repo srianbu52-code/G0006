@@ -1,0 +1,94 @@
+(function (global) {
+  "use strict";
+
+  const TileMemory = (global.TileMemory = global.TileMemory || {});
+
+  /**
+   * Five prepared levels with progressively increasing grid sizes,
+   * shorter preview windows, and tighter time budgets.
+   * Gameplay mechanics will consume these definitions later.
+   */
+  const LEVELS = Object.freeze([
+    Object.freeze({
+      id: 1,
+      name: "Warm Up",
+      difficulty: "Easy",
+      difficultyKey: "easy",
+      rows: 2,
+      cols: 3,
+      previewMs: 2500,
+      timeLimitSec: 45,
+      accentColor: "#34d399",
+    }),
+    Object.freeze({
+      id: 2,
+      name: "Steady Pace",
+      difficulty: "Normal",
+      difficultyKey: "normal",
+      rows: 3,
+      cols: 4,
+      previewMs: 2200,
+      timeLimitSec: 60,
+      accentColor: "#22d3ee",
+    }),
+    Object.freeze({
+      id: 3,
+      name: "Sharp Mind",
+      difficulty: "Medium",
+      difficultyKey: "medium",
+      rows: 4,
+      cols: 4,
+      previewMs: 1800,
+      timeLimitSec: 75,
+      accentColor: "#fbbf24",
+    }),
+    Object.freeze({
+      id: 4,
+      name: "Deep Focus",
+      difficulty: "Hard",
+      difficultyKey: "hard",
+      rows: 4,
+      cols: 5,
+      previewMs: 1500,
+      timeLimitSec: 90,
+      accentColor: "#fb923c",
+    }),
+    Object.freeze({
+      id: 5,
+      name: "Grandmaster",
+      difficulty: "Expert",
+      difficultyKey: "expert",
+      rows: 6,
+      cols: 6,
+      previewMs: 1200,
+      timeLimitSec: 120,
+      accentColor: "#fb7185",
+    }),
+  ]);
+
+  /**
+   * Returns total tiles and pair counts for a given level config.
+   * @param {object} level
+   * @returns {{ totalTiles: number, totalPairs: number }}
+   */
+  function getLevelMetrics(level) {
+    const totalTiles = level.rows * level.cols;
+    return {
+      totalTiles,
+      totalPairs: Math.floor(totalTiles / 2),
+    };
+  }
+
+  /**
+   * Finds a level configuration by 1-based id, defaulting to Level 1.
+   * @param {number} levelId
+   * @returns {object}
+   */
+  function getLevelById(levelId) {
+    return LEVELS.find((lvl) => lvl.id === levelId) || LEVELS[0];
+  }
+
+  TileMemory.LEVELS = LEVELS;
+  TileMemory.getLevelMetrics = getLevelMetrics;
+  TileMemory.getLevelById = getLevelById;
+})(window);

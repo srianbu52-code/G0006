@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tile Memory — 2D HTML5 Game</title>
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Game Header & HUD -->
+    <header class="game-header" aria-label="Game HUD">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">
+          <span></span><span></span>
+          <span></span><span></span>
+        </div>
+        <div class="brand-text">
+          <h1>Tile Memory</h1>
+          <span class="subtitle">2D HTML5 Canvas</span>
+        </div>
+      </div>
+
+      <div class="hud-metrics">
+        <div class="hud-card">
+          <span class="hud-label">Level</span>
+          <strong class="hud-value" id="hud-level">1 / 5</strong>
+        </div>
+        <div class="hud-card">
+          <span class="hud-label">Difficulty</span>
+          <strong class="hud-value" id="hud-difficulty">Easy</strong>
+        </div>
+        <div class="hud-card">
+          <span class="hud-label">Grid</span>
+          <strong class="hud-value" id="hud-grid">2 × 3</strong>
+        </div>
+        <div class="hud-card">
+          <span class="hud-label">Score</span>
+          <strong class="hud-value" id="hud-score">0</strong>
+        </div>
+        <div class="hud-card">
+          <span class="hud-label">Moves</span>
+          <strong class="hud-value" id="hud-moves">0</strong>
+        </div>
+        <div class="hud-card">
+          <span class="hud-label">Time</span>
+          <strong class="hud-value" id="hud-time">00:45</strong>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Game Layout -->
+    <main class="game-workspace">
+      <!-- Responsive Canvas Stage -->
+      <section class="canvas-stage" aria-label="Game Canvas Area">
+        <div class="canvas-wrapper" id="canvas-wrapper">
+          <canvas id="game-canvas" aria-label="Tile Memory game board"></canvas>
+
+          <!-- Lightweight Ready Overlay Shell (No Gameplay Yet) -->
+          <div class="stage-overlay" id="stage-overlay">
+            <div class="overlay-badge" id="overlay-badge">Level 1 • Easy</div>
+            <h2 class="overlay-title" id="overlay-title">Warm Up</h2>
+            <p class="overlay-meta" id="overlay-meta">
+              2 × 3 Grid • 3 Pairs • 45s Limit
+            </p>
+            <div class="overlay-actions">
+              <button type="button" class="btn btn-primary" id="btn-toggle-preview">
+                Inspect Board Layout
+              </button>
+            </div>
+            <p class="overlay-note">
+              Shell ready — gameplay mechanics will be added in the next step.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <!-- Level Selection & Info Sidebar -->
+      <aside class="control-panel" aria-label="Level Selection">
+        <div class="panel-section">
+          <div class="panel-header">
+            <h2>Select Level</h2>
+            <span class="panel-tag">5 Prepared</span>
+          </div>
+          <div class="level-list" id="level-list" role="radiogroup" aria-label="Game levels">
+            <!-- Populated by HudManager -->
+          </div>
+        </div>
+
+        <div class="panel-section level-details" id="level-details">
+          <h3>Level Specs</h3>
+          <dl class="specs-grid">
+            <div>
+              <dt>Board Size</dt>
+              <dd id="spec-grid">2 × 3 (6 tiles)</dd>
+            </div>
+            <div>
+              <dt>Total Pairs</dt>
+              <dd id="spec-pairs">3 pairs</dd>
+            </div>
+            <div>
+              <dt>Preview Time</dt>
+              <dd id="spec-preview">2.5s</dd>
+            </div>
+            <div>
+              <dt>Time Limit</dt>
+              <dd id="spec-time">45s</dd>
+            </div>
+          </dl>
+          <button type="button" class="btn btn-secondary btn-full" id="btn-reset-view">
+            Show Level Overlay
+          </button>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <!-- Ordered Scripts (compatible with both file:// and HTTP servers) -->
+  <script defer src="js/config/levels.js"></script>
+  <script defer src="js/core/canvasManager.js"></script>
+  <script defer src="js/core/renderer.js"></script>
+  <script defer src="js/ui/hudManager.js"></script>
+  <script defer src="js/main.js"></script>
+</body>
+</html>
