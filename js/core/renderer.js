@@ -47,7 +47,12 @@
      * Draws a complete frame for the viewport size and active BoardGrid.
      * @param {{ width: number, height: number }} viewport
      * @param {object} boardGrid
-     * @param {{ showSafePathTrace?: boolean }} [renderOptions]
+     * @param {{
+     *   showSafePathTrace?: boolean,
+     *   validTileIds?: Set<string>,
+     *   hoveredTileId?: string|null,
+     *   currentPos?: { row: number, col: number }|null
+     * }} [renderOptions]
      */
     render(viewport, boardGrid, renderOptions = {}) {
       const { width, height } = viewport;
@@ -66,11 +71,48 @@
       this._drawCaption(width, layout, boardGrid.level);
       this._drawBoardFrame(layout);
       this._drawAnchorsAndConnectors(layout, boardGrid);
-      this._drawTiles(layout, boardGrid);
+      this._drawTiles(layout, boardGrid, renderOptions);
 
       if (renderOptions.showSafePathTrace) {
         this._drawSafePathTrace(layout, boardGrid);
       }
+    }
+
+    /**
+     * Resolves logical canvas coordinates (x, y) to the matching tile in boardGrid,
+     * returning null if the point falls in a gap, margin, or outside the grid.
+     * @param {number} x
+     * @param {number} y
+     * @param {object} boardGrid
+     * @returns {object|null}
+     */
+    getTileAtPoint(x, y, boardGrid) {
+      if (!this.lastLayout || !boardGrid) {
+        return null;
+      }
+
+      const { gridX, gridY, tileSize, gap } = this.lastLayout;
+      const relX = x - gridX;
+      const relY = y - gridY;
+      if (relX < 0 || relY < 0) {
+        return null;
+      }
+
+      const stride = tileSize + gap;
+      const col = Math.floor(relX / stride);
+      const row = Math.floor(relY / stride);
+
+      if (col < 0 || col >= boardGrid.cols || row < 0 || row >= boardGrid.rows) {
+        return null;
+      }
+
+      const inTileX = relX - col * stride;
+      const inTileY = relY - row * stride;
+      if (inTileX > tileSize || inTileY > tileSize) {
+        return null;
+      }
+
+      return boardGrid.getTile(row, col);
     }
 
     /**
@@ -440,15 +482,28 @@
      * Draws every square floor tile in the grid with spacing, borders, and type-ready styling.
      * @param {object} layout
      * @param {object} boardGrid
+     * @param {object} renderOptions
      */
-    _drawTiles(layout, boardGrid) {
+    _drawTiles(layout, boardGrid, renderOptions) {
       const { tileSize, gap, gridX, gridY } = layout;
       const radius = Math.max(5, Math.min(14, Math.round(tileSize * 0.16)));
+      const validTileIds = renderOptions.validTileIds || null;
+      const hoveredTileId = renderOptions.hoveredTileId || null;
+      const currentPos = renderOptions.currentPos || null;
 
       boardGrid.forEachTile((tile) => {
         const x = gridX + tile.col * (tileSize + gap);
         const y = gridY + tile.row * (tileSize + gap);
-        this._drawFloorTile(x, y, tileSize, radius, tile);
+        const isValidNext = Boolean(validTileIds && validTileIds.has(tile.id));
+        const isHovered = hoveredTileId === tile.id;
+        const isCurrent = Boolean(
+          currentPos && currentPos.row === tile.row && currentPos.col === tile.col
+        );
+        this._drawFloorTile(x, y, tileSize, radius, tile, {
+          isValidNext,
+          isHovered,
+          isCurrent,
+        });
       });
     }
 
@@ -509,14 +564,15 @@
     }
 
     /**
-     * Draws an individual square floor tile, styled for floor, safe, or trap states.
+     * Draws an individual square floor tile, styled for floor, safe, trap, or frontier states.
      * @param {number} x
      * @param {number} y
      * @param {number} size
      * @param {number} radius
      * @param {object} tile
+     * @param {{ isValidNext: boolean, isHovered: boolean, isCurrent: boolean }} flags
      */
-    _drawFloorTile(x, y, size, radius, tile) {
+    _drawFloorTile(x, y, size, radius, tile, flags) {
       const ctx = this.ctx;
       const { TILE_TYPES, TILE_STATES } = TileMemory;
       const isRevealedOrActive = tile.state !== TILE_STATES.DEFAULT;
@@ -525,30 +581,44 @@
       let topColor = isCheckerAlt ? "#25334f" : "#2b3b5c";
       let bottomColor = isCheckerAlt ? "#182338" : "#1c2841";
       let borderColor = "rgba(148, 163, 184, 0.34)";
+      let borderWidth = 1.4;
       let accentPip = "rgba(129, 140, 248, 0.42)";
+      let glowColor = "rgba(0, 0, 0, 0.4)";
 
       if (isRevealedOrActive && tile.type === TILE_TYPES.SAFE) {
-        topColor = "#115e4b";
-        bottomColor = "#0a3b30";
-        borderColor = "rgba(52, 211, 153, 0.85)";
-        accentPip = "#34d399";
+        topColor = tile.state === TILE_STATES.VISITED ? "#15805d" : "#115e4b";
+        bottomColor = tile.state === TILE_STATES.VISITED ? "#0b4b37" : "#0a3b30";
+        borderColor = "#34d399";
+        borderWidth = tile.state === TILE_STATES.VISITED ? 2.2 : 1.8;
+        accentPip = "#6ee7b7";
+        glowColor = "rgba(52, 211, 153, 0.32)";
       } else if (isRevealedOrActive && tile.type === TILE_TYPES.TRAP) {
-        topColor = "#6b1d33";
-        bottomColor = "#3f101f";
-        borderColor = "rgba(251, 113, 133, 0.88)";
-        accentPip = "#fb7185";
+        topColor = "#9f1239";
+        bottomColor = "#580920";
+        borderColor = "#fb7185";
+        borderWidth = 2.2;
+        accentPip = "#fda4af";
+        glowColor = "rgba(251, 113, 133, 0.4)";
+      } else if (flags.isValidNext) {
+        topColor = flags.isHovered ? "#334873" : "#2d3f64";
+        bottomColor = flags.isHovered ? "#213050" : "#1d2b47";
+        borderColor = flags.isHovered ? "#67e8f9" : "rgba(56, 189, 248, 0.72)";
+        borderWidth = flags.isHovered ? 2.2 : 1.75;
+        accentPip = flags.isHovered ? "#67e8f9" : "rgba(103, 232, 249, 0.7)";
       } else if (tile.isStartAdjacent) {
         borderColor = "rgba(52, 211, 153, 0.58)";
+        borderWidth = 1.8;
         accentPip = "rgba(52, 211, 153, 0.55)";
       } else if (tile.isGoalAdjacent) {
         borderColor = "rgba(251, 191, 36, 0.58)";
+        borderWidth = 1.8;
         accentPip = "rgba(251, 191, 36, 0.55)";
       }
 
-      // Tile drop shadow
+      // Tile drop shadow / state glow
       ctx.save();
-      ctx.shadowColor = "rgba(0, 0, 0, 0.4)";
-      ctx.shadowBlur = 8;
+      ctx.shadowColor = glowColor;
+      ctx.shadowBlur = isRevealedOrActive ? 14 : 8;
       ctx.shadowOffsetY = 3;
       traceRoundedRect(ctx, x, y, size, size, radius);
       const tileGrad = ctx.createLinearGradient(x, y, x, y + size);
@@ -560,7 +630,7 @@
 
       // Outer tile border
       traceRoundedRect(ctx, x, y, size, size, radius);
-      ctx.lineWidth = tile.isStartAdjacent || tile.isGoalAdjacent ? 1.8 : 1.4;
+      ctx.lineWidth = borderWidth;
       ctx.strokeStyle = borderColor;
       ctx.stroke();
 
@@ -576,19 +646,19 @@
           Math.max(3, radius - 2)
         );
         ctx.lineWidth = 1;
-        ctx.strokeStyle = "rgba(255, 255, 255, 0.07)";
+        ctx.strokeStyle = "rgba(255, 255, 255, 0.08)";
         ctx.stroke();
       }
 
-      // Center floor emblem (ready for safe/trap iconography in gameplay)
+      // Center floor emblem (safe checkmark / trap warning / hidden socket)
       const cx = x + size / 2;
       const cy = y + size / 2;
-      const emblemR = Math.max(3.5, Math.min(9, size * 0.13));
+      const emblemR = Math.max(4, Math.min(10, size * 0.14));
 
       ctx.save();
       if (isRevealedOrActive && tile.type === TILE_TYPES.TRAP) {
         ctx.strokeStyle = accentPip;
-        ctx.lineWidth = Math.max(2, size * 0.055);
+        ctx.lineWidth = Math.max(2.2, size * 0.065);
         ctx.lineCap = "round";
         ctx.beginPath();
         ctx.moveTo(cx - emblemR, cy - emblemR);
@@ -597,10 +667,31 @@
         ctx.lineTo(cx - emblemR, cy + emblemR);
         ctx.stroke();
       } else if (isRevealedOrActive && tile.type === TILE_TYPES.SAFE) {
-        ctx.fillStyle = accentPip;
-        ctx.beginPath();
-        ctx.arc(cx, cy, emblemR * 0.9, 0, Math.PI * 2);
-        ctx.fill();
+        if (tile.state === TILE_STATES.VISITED) {
+          // Crisp checkmark for stepped safe tiles
+          ctx.strokeStyle = "#ecfdf5";
+          ctx.lineWidth = Math.max(2.2, size * 0.065);
+          ctx.lineCap = "round";
+          ctx.lineJoin = "round";
+          ctx.beginPath();
+          ctx.moveTo(cx - emblemR * 0.9, cy + emblemR * 0.05);
+          ctx.lineTo(cx - emblemR * 0.2, cy + emblemR * 0.75);
+          ctx.lineTo(cx + emblemR * 1.0, cy - emblemR * 0.7);
+          ctx.stroke();
+
+          if (flags.isCurrent) {
+            ctx.beginPath();
+            ctx.arc(cx, cy, Math.max(10, size * 0.28), 0, Math.PI * 2);
+            ctx.lineWidth = 1.75;
+            ctx.strokeStyle = "rgba(236, 253, 245, 0.8)";
+            ctx.stroke();
+          }
+        } else {
+          ctx.fillStyle = accentPip;
+          ctx.beginPath();
+          ctx.arc(cx, cy, emblemR * 0.85, 0, Math.PI * 2);
+          ctx.fill();
+        }
       } else {
         // Subtle diamond floor tile socket
         ctx.fillStyle = accentPip;

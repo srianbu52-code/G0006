@@ -425,10 +425,38 @@
         } else if (isCountdown) {
           this.elements.boardStatusText.textContent = `Path Hidden • Starting in ${countdownValue}...`;
         } else if (phase === GAME_PHASES.ACTIVE) {
-          this.elements.boardStatusText.textContent = `Level ${level.id}: Recall the route from START to GOAL`;
+          this.elements.boardStatusText.textContent = `Click the green START tile to begin your route`;
         } else {
           this.elements.boardStatusText.textContent = `Level ${level.id} (${level.name}) • Ready`;
         }
+      }
+    }
+
+    /**
+     * Updates HUD score/moves and displays tile selection feedback.
+     * @param {{ moves: number, score: number }} stats
+     * @param {{ accepted: boolean, reason?: string, outcome?: string }} result
+     */
+    updateInteractionFeedback(stats, result) {
+      if (this.elements.hudMoves) {
+        this.elements.hudMoves.textContent = String(stats.moves);
+      }
+      if (this.elements.hudScore) {
+        this.elements.hudScore.textContent = String(stats.score);
+      }
+
+      if (!this.elements.boardStatusText || !result) return;
+
+      if (result.accepted) {
+        if (result.outcome === "safe") {
+          this.elements.boardStatusText.textContent = "Safe tile! Select an adjacent tile toward GOAL";
+        } else if (result.outcome === "goal") {
+          this.elements.boardStatusText.textContent = "Destination reached! Safe path completed";
+        } else if (result.outcome === "trap") {
+          this.elements.boardStatusText.textContent = "Trap triggered! Press Restart to try again";
+        }
+      } else if (result.reason === "not-adjacent") {
+        this.elements.boardStatusText.textContent = "Invalid tile — choose a highlighted adjacent tile";
       }
     }
   }

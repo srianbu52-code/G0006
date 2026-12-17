@@ -5,14 +5,16 @@
 
   /**
    * Application shell controller managing screens, board generation,
-   * memory preview/countdown flow, canvas sizing, and level UI.
+   * memory preview/countdown flow, tile-click interaction, and rendering.
    */
   class TileMemoryApp {
     constructor() {
       this.activeLevel = TileMemory.getLevelById(1);
       this.tileGenerator = new TileMemory.TileGenerator();
       this.boardGrid = this._createPopulatedBoard(this.activeLevel);
+      this.tileInteraction = new TileMemory.TileInteraction();
       this.currentScreen = "menu";
+      this.hoveredTileId = null;
       this.canvasManager = null;
       this.renderer = null;
       this.hudManager = null;
@@ -56,8 +58,127 @@
         onStateChange: (snapshot) => this._handlePhaseChange(snapshot),
       });
 
+      this._bindCanvasEvents(canvas);
       this.hudManager.init(this.activeLevel);
       this.canvasManager.init();
+    }
+
+    /**
+     * Binds pointer click and hover listeners on the 2D canvas.
+     * @param {HTMLCanvasElement} canvas
+     */
+    _bindCanvasEvents(canvas) {
+      if (!canvas) return;
+
+      canvas.addEventListener("click", (event) => {
+        this._handleCanvasClick(event, canvas);
+      });
+
+      canvas.addEventListener("mousemove", (event) => {
+        this._handleCanvasHover(event, canvas);
+      });
+
+      canvas.addEventListener("mouseleave", () => {
+        if (this.hoveredTileId !== null) {
+          this.hoveredTileId = null;
+          canvas.style.cursor = "default";
+          if (this.currentScreen === "game") {
+            this.render();
+          }
+        }
+      });
+    }
+
+    /**
+     * Translates a pointer event to logical canvas coordinates.
+     * @param {MouseEvent} event
+     * @param {HTMLCanvasElement} canvas
+     * @returns {{ x: number, y: number }}
+     */
+    _getCanvasPoint(event, canvas) {
+      const rect = canvas.getBoundingClientRect();
+      return {
+        x: event.clientX - rect.left,
+        y: event.clientY - rect.top,
+      };
+    }
+
+    /**
+     * Validates and processes player tile clicks during active gameplay.
+     * @param {MouseEvent} event
+     * @param {HTMLCanvasElement} canvas
+     */
+    _handleCanvasClick(event, canvas) {
+      if (this.currentScreen !== "game" || !this.renderer || !this.previewController) {
+        return;
+      }
+
+      const point = this._getCanvasPoint(event, canvas);
+      const tile = this.renderer.getTileAtPoint(point.x, point.y, this.boardGrid);
+      const result = this.tileInteraction.selectTile(
+        tile,
+        this.boardGrid,
+        this.previewController.phase
+      );
+
+      this.hudManager.updateInteractionFeedback(
+        {
+          moves: this.tileInteraction.moves,
+          score: this.tileInteraction.score,
+        },
+        result
+      );
+
+      if (result.accepted) {
+        this._updateHoverCursor(canvas, tile);
+        this.render();
+      }
+    }
+
+    /**
+     * Updates hover highlight and pointer cursor for valid selectable tiles.
+     * @param {MouseEvent} event
+     * @param {HTMLCanvasElement} canvas
+     */
+    _handleCanvasHover(event, canvas) {
+      if (this.currentScreen !== "game" || !this.renderer || !this.previewController) {
+        return;
+      }
+
+      if (this.previewController.phase !== TileMemory.GAME_PHASES.ACTIVE) {
+        if (this.hoveredTileId !== null || canvas.style.cursor !== "default") {
+          this.hoveredTileId = null;
+          canvas.style.cursor = "default";
+        }
+        return;
+      }
+
+      const point = this._getCanvasPoint(event, canvas);
+      const tile = this.renderer.getTileAtPoint(point.x, point.y, this.boardGrid);
+      const changed = this._updateHoverCursor(canvas, tile);
+
+      if (changed) {
+        this.render();
+      }
+    }
+
+    /**
+     * Updates hoveredTileId and canvas cursor based on whether tile is a valid move.
+     * @param {HTMLCanvasElement} canvas
+     * @param {object|null} tile
+     * @returns {boolean} True if hoveredTileId changed.
+     */
+    _updateHoverCursor(canvas, tile) {
+      const validIds = this.tileInteraction.getValidNextTileIds(this.boardGrid);
+      const nextHoveredId = tile && validIds.has(tile.id) ? tile.id : null;
+
+      canvas.style.cursor = nextHoveredId ? "pointer" : "default";
+
+      if (nextHoveredId !== this.hoveredTileId) {
+        this.hoveredTileId = nextHoveredId;
+        return true;
+      }
+      return false;
     }
 
     /**
@@ -66,6 +187,9 @@
      */
     openGameScreen() {
       this.currentScreen = "game";
+      this.tileInteraction.reset();
+      this.hoveredTileId = null;
+      this.hudManager.updateActiveLevel(this.activeLevel);
       this.hudManager.showGameScreen();
 
       // Re-measure canvas once the Game Screen container becomes visible,
@@ -83,6 +207,8 @@
      */
     openMenuScreen() {
       this.currentScreen = "menu";
+      this.hoveredTileId = null;
+      this.tileInteraction.reset();
       if (this.previewController) {
         this.previewController.stop();
       }
@@ -98,6 +224,8 @@
       if (this.previewController) {
         this.previewController.stop();
       }
+      this.hoveredTileId = null;
+      this.tileInteraction.reset();
       this.activeLevel = TileMemory.getLevelById(levelId);
       this.boardGrid = this._createPopulatedBoard(this.activeLevel);
       this.hudManager.updateActiveLevel(this.activeLevel);
@@ -114,6 +242,8 @@
       if (this.previewController) {
         this.previewController.stop();
       }
+      this.hoveredTileId = null;
+      this.tileInteraction.reset();
       this.boardGrid = this._createPopulatedBoard(this.activeLevel);
       this.hudManager.updateActiveLevel(this.activeLevel);
 
@@ -127,6 +257,10 @@
      * @param {object} snapshot
      */
     _handlePhaseChange(snapshot) {
+      if (snapshot.phase === TileMemory.GAME_PHASES.ACTIVE) {
+        this.tileInteraction.beginAttempt();
+      }
+
       if (this.hudManager) {
         this.hudManager.updatePhaseState(snapshot, this.activeLevel);
       }
@@ -140,9 +274,12 @@
      */
     render() {
       if (!this.renderer || !this.canvasManager || !this.boardGrid) return;
-      const showSafePathTrace =
+      const isPreview =
         this.previewController &&
         this.previewController.phase === TileMemory.GAME_PHASES.PREVIEW;
+      const isActive =
+        this.previewController &&
+        this.previewController.phase === TileMemory.GAME_PHASES.ACTIVE;
 
       this.renderer.render(
         {
@@ -150,7 +287,14 @@
           height: this.canvasManager.height,
         },
         this.boardGrid,
-        { showSafePathTrace }
+        {
+          showSafePathTrace: isPreview,
+          validTileIds: isActive
+            ? this.tileInteraction.getValidNextTileIds(this.boardGrid)
+            : null,
+          hoveredTileId: isActive ? this.hoveredTileId : null,
+          currentPos: isActive ? this.tileInteraction.currentPos : null,
+        }
       );
     }
   }
