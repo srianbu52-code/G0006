@@ -38,14 +38,24 @@
     }
 
     /**
+     * Returns true while a tile-to-tile movement animation is currently running.
+     * @returns {boolean}
+     */
+    isMoving() {
+      return this._isMoving;
+    }
+
+    /**
      * Smoothly moves the character to a new safe tile coordinate.
+     * Ignores requests while an animation is already running.
      * @param {number} row
      * @param {number} col
      * @param {number} [nowMs]
+     * @returns {boolean}
      */
     moveTo(row, col, nowMs = performance.now()) {
-      if (this.row === row && this.col === col) {
-        return;
+      if (this._isMoving || (this.row === row && this.col === col)) {
+        return false;
       }
       this._fromRow = this.visualRow;
       this._fromCol = this.visualCol;
@@ -53,6 +63,7 @@
       this.col = col;
       this._moveStartTime = nowMs;
       this._isMoving = true;
+      return true;
     }
 
     /**

@@ -425,7 +425,7 @@
         } else if (isCountdown) {
           this.elements.boardStatusText.textContent = `Path Hidden • Starting in ${countdownValue}...`;
         } else if (phase === GAME_PHASES.ACTIVE) {
-          this.elements.boardStatusText.textContent = `Step onto an adjacent tile toward GOAL`;
+          this.elements.boardStatusText.textContent = `Use clicks or arrow keys to step toward GOAL`;
         } else {
           this.elements.boardStatusText.textContent = `Level ${level.id} (${level.name}) • Ready`;
         }
@@ -456,7 +456,7 @@
           this.elements.boardStatusText.textContent = "Trap triggered! Press Restart to try again";
         }
       } else if (result.reason === "not-adjacent") {
-        this.elements.boardStatusText.textContent = "Invalid tile — choose a highlighted adjacent tile";
+        this.elements.boardStatusText.textContent = "Move 1 tile up, down, left, or right (no diagonals or skipping)";
       }
     }
   }

@@ -3,9 +3,16 @@
 
   const TileMemory = (global.TileMemory = global.TileMemory || {});
 
+  const ARROW_DELTAS = Object.freeze({
+    ArrowUp: Object.freeze({ dr: -1, dc: 0 }),
+    ArrowDown: Object.freeze({ dr: 1, dc: 0 }),
+    ArrowLeft: Object.freeze({ dr: 0, dc: -1 }),
+    ArrowRight: Object.freeze({ dr: 0, dc: 1 }),
+  });
+
   /**
    * Application shell controller managing screens, board generation,
-   * memory preview/countdown flow, tile-click interaction, character animation, and rendering.
+   * memory preview/countdown flow, mouse/keyboard movement, character animation, and rendering.
    */
   class TileMemoryApp {
     constructor() {
@@ -37,7 +44,7 @@
     }
 
     /**
-     * Initializes DOM references, canvas observer, renderer, preview flow, and HUD controls.
+     * Initializes DOM references, canvas observer, renderer, preview flow, and input controls.
      */
     init() {
       const canvas = document.getElementById("game-canvas");
@@ -63,6 +70,7 @@
       });
 
       this._bindCanvasEvents(canvas);
+      this._bindKeyboardEvents(canvas);
       this.hudManager.init(this.activeLevel);
       this.canvasManager.init();
     }
@@ -94,6 +102,28 @@
     }
 
     /**
+     * Binds keyboard arrow key navigation on the Game Screen.
+     * @param {HTMLCanvasElement} canvas
+     */
+    _bindKeyboardEvents(canvas) {
+      document.addEventListener("keydown", (event) => {
+        const delta = ARROW_DELTAS[event.key];
+        if (!delta || this.currentScreen !== "game") {
+          return;
+        }
+
+        // Prevent arrow keys from scrolling the page while on the Game Screen.
+        event.preventDefault();
+
+        if (event.repeat) {
+          return;
+        }
+
+        this._handleArrowMove(delta, canvas);
+      });
+    }
+
+    /**
      * Translates a pointer event to logical canvas coordinates.
      * @param {MouseEvent} event
      * @param {HTMLCanvasElement} canvas
@@ -108,7 +138,7 @@
     }
 
     /**
-     * Validates and processes player tile clicks during active gameplay.
+     * Processes a mouse click onto the board grid.
      * @param {MouseEvent} event
      * @param {HTMLCanvasElement} canvas
      */
@@ -119,10 +149,42 @@
 
       const point = this._getCanvasPoint(event, canvas);
       const tile = this.renderer.getTileAtPoint(point.x, point.y, this.boardGrid);
+      this._attemptMoveToTile(tile, canvas);
+    }
+
+    /**
+     * Processes a keyboard arrow key move relative to currentPos.
+     * @param {{ dr: number, dc: number }} delta
+     * @param {HTMLCanvasElement} canvas
+     */
+    _handleArrowMove(delta, canvas) {
+      if (
+        !this.previewController ||
+        this.previewController.phase !== TileMemory.GAME_PHASES.ACTIVE ||
+        !this.tileInteraction.currentPos
+      ) {
+        return;
+      }
+
+      const targetRow = this.tileInteraction.currentPos.row + delta.dr;
+      const targetCol = this.tileInteraction.currentPos.col + delta.dc;
+      const tile = this.boardGrid.getTile(targetRow, targetCol);
+      this._attemptMoveToTile(tile, canvas);
+    }
+
+    /**
+     * Unified movement pipeline shared by mouse clicks and arrow keys.
+     * Validates grid adjacency, blocks moves during animation, and animates only safe tiles.
+     * @param {object|null} tile
+     * @param {HTMLCanvasElement} canvas
+     */
+    _attemptMoveToTile(tile, canvas) {
       const result = this.tileInteraction.selectTile(
         tile,
         this.boardGrid,
-        this.previewController.phase
+        this.previewController.phase,
+        performance.now(),
+        this.playerCharacter.isMoving()
       );
 
       this.hudManager.updateInteractionFeedback(
@@ -143,7 +205,7 @@
     }
 
     /**
-     * Updates hover highlight and pointer cursor for valid selectable tiles.
+     * Updates hover highlight and pointer cursor for valid neighboring tiles.
      * @param {MouseEvent} event
      * @param {HTMLCanvasElement} canvas
      */
@@ -152,7 +214,10 @@
         return;
       }
 
-      if (this.previewController.phase !== TileMemory.GAME_PHASES.ACTIVE) {
+      if (
+        this.previewController.phase !== TileMemory.GAME_PHASES.ACTIVE ||
+        this.playerCharacter.isMoving()
+      ) {
         if (this.hoveredTileId !== null || canvas.style.cursor !== "default") {
           this.hoveredTileId = null;
           canvas.style.cursor = "default";
@@ -170,17 +235,23 @@
     }
 
     /**
-     * Updates hoveredTileId and canvas cursor based on whether tile is a valid move.
+     * Updates hoveredTileId and canvas cursor based on strict orthogonal adjacency.
      * @param {HTMLCanvasElement} canvas
      * @param {object|null} tile
      * @returns {boolean} True if hoveredTileId changed.
      */
     _updateHoverCursor(canvas, tile) {
-      const validIds = this.tileInteraction.getValidNextTileIds(this.boardGrid);
-      const nextHoveredId = tile && validIds.has(tile.id) ? tile.id : null;
+      const { ATTEMPT_STATUS } = TileMemory;
+      const canSelect =
+        this.tileInteraction.status === ATTEMPT_STATUS.PLAYING &&
+        !this.playerCharacter.isMoving() &&
+        this.tileInteraction.isOrthogonalNeighbor(tile);
 
-      canvas.style.cursor = nextHoveredId ? "pointer" : "default";
+      if (canvas) {
+        canvas.style.cursor = canSelect ? "pointer" : "default";
+      }
 
+      const nextHoveredId = canSelect ? tile.id : null;
       if (nextHoveredId !== this.hoveredTileId) {
         this.hoveredTileId = nextHoveredId;
         return true;

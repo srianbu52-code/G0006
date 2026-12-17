@@ -13,8 +13,8 @@
   const CLICK_DEBOUNCE_MS = 90;
 
   /**
-   * Manages tile-click validation, accidental multi-click prevention,
-   * safe/trap reveal transitions, and move/score tracking during an attempt.
+   * Manages grid-constrained player movement (mouse clicks and keyboard arrows),
+   * preventing diagonal movement, tile skipping, and overlapping animations.
    */
   class TileInteraction {
     constructor() {
@@ -23,7 +23,7 @@
       this.score = 0;
       this.currentPos = null;
       this.visitedSafeIds = new Set();
-      this._lastClickAt = -Infinity;
+      this._lastMoveAt = -Infinity;
     }
 
     /**
@@ -35,11 +35,11 @@
       this.score = 0;
       this.currentPos = null;
       this.visitedSafeIds.clear();
-      this._lastClickAt = -Infinity;
+      this._lastMoveAt = -Infinity;
     }
 
     /**
-     * Activates player tile selection once preview and countdown complete,
+     * Activates player movement once preview and countdown complete,
      * anchoring the player character on the starting tile.
      * @param {object} [boardGrid]
      */
@@ -49,7 +49,7 @@
       this.score = 0;
       this.currentPos = null;
       this.visitedSafeIds.clear();
-      this._lastClickAt = -Infinity;
+      this._lastMoveAt = -Infinity;
       this.status = ATTEMPT_STATUS.PLAYING;
 
       if (boardGrid) {
@@ -63,36 +63,35 @@
     }
 
     /**
-     * Returns the set of tile IDs currently eligible as valid next moves.
-     * - First move: only the tile adjacent to START.
-     * - Subsequent moves: any unrevealed tile orthogonally adjacent to a visited safe tile.
+     * Returns true if targetTile is an immediate 4-directional orthogonal neighbor
+     * of the player's current grid position (no diagonals, no tile skipping).
+     * @param {object|null} targetTile
+     * @returns {boolean}
+     */
+    isOrthogonalNeighbor(targetTile) {
+      if (!targetTile || !this.currentPos) {
+        return false;
+      }
+      const dr = Math.abs(targetTile.row - this.currentPos.row);
+      const dc = Math.abs(targetTile.col - this.currentPos.col);
+      return dr + dc === 1;
+    }
+
+    /**
+     * Returns unvisited orthogonal neighbor tile IDs from currentPos for visual hints.
      * @param {object} boardGrid
      * @returns {Set<string>}
      */
     getValidNextTileIds(boardGrid) {
       const validIds = new Set();
-      if (!boardGrid || this.status !== ATTEMPT_STATUS.PLAYING) {
+      if (!boardGrid || this.status !== ATTEMPT_STATUS.PLAYING || !this.currentPos) {
         return validIds;
       }
 
       const { TILE_STATES } = TileMemory;
-
-      if (this.visitedSafeIds.size === 0) {
-        const startTile = boardGrid.getTile(boardGrid.start.row, boardGrid.start.col);
-        if (startTile && startTile.state === TILE_STATES.DEFAULT) {
-          validIds.add(startTile.id);
-        }
-        return validIds;
-      }
-
-      for (const visitedId of this.visitedSafeIds) {
-        const [rStr, cStr] = visitedId.split("-");
-        const r = Number(rStr);
-        const c = Number(cStr);
-        for (const neighbor of boardGrid.getNeighbors(r, c)) {
-          if (neighbor.state === TILE_STATES.DEFAULT) {
-            validIds.add(neighbor.id);
-          }
+      for (const neighbor of boardGrid.getNeighbors(this.currentPos.row, this.currentPos.col)) {
+        if (neighbor.state === TILE_STATES.DEFAULT) {
+          validIds.add(neighbor.id);
         }
       }
 
@@ -100,48 +99,75 @@
     }
 
     /**
-     * Validates and processes a player click on a candidate tile.
-     * Keeps previously revealed safe tiles visible and blocks invalid/duplicate clicks.
+     * Validates and processes a movement attempt toward targetTile.
+     * Enforces:
+     * - Active gameplay phase & playing status
+     * - No movement while a tile animation is running
+     * - Strict orthogonal adjacency (prevents diagonal or skipped-tile moves)
+     * - Smooth movement only onto valid safe tiles
      * @param {object|null} tile
      * @param {object} boardGrid
      * @param {string} currentPhase
      * @param {number} [nowMs]
+     * @param {boolean} [isAnimating]
      * @returns {{ accepted: boolean, reason?: string, outcome?: string, tile?: object }}
      */
-    selectTile(tile, boardGrid, currentPhase, nowMs = performance.now()) {
+    selectTile(
+      tile,
+      boardGrid,
+      currentPhase,
+      nowMs = performance.now(),
+      isAnimating = false
+    ) {
       const { GAME_PHASES, TILE_STATES } = TileMemory;
 
       if (currentPhase !== GAME_PHASES.ACTIVE || this.status !== ATTEMPT_STATUS.PLAYING) {
         return { accepted: false, reason: "inactive" };
       }
 
-      if (!tile || !boardGrid) {
-        return { accepted: false, reason: "no-tile" };
+      if (isAnimating) {
+        return { accepted: false, reason: "animating" };
       }
 
-      // Guard against accidental rapid multi-clicks / double-taps.
-      if (nowMs - this._lastClickAt < CLICK_DEBOUNCE_MS) {
+      if (!tile || !boardGrid) {
+        return { accepted: false, reason: "out-of-bounds" };
+      }
+
+      // Guard against accidental rapid multi-clicks / key bursts.
+      if (nowMs - this._lastMoveAt < CLICK_DEBOUNCE_MS) {
         return { accepted: false, reason: "debounced" };
       }
 
-      // Reject clicks on already-revealed safe or triggered trap tiles.
-      if (tile.state !== TILE_STATES.DEFAULT) {
-        return { accepted: false, reason: "already-revealed", tile };
+      if (
+        this.currentPos &&
+        tile.row === this.currentPos.row &&
+        tile.col === this.currentPos.col
+      ) {
+        return { accepted: false, reason: "same-tile", tile };
       }
 
-      const validIds = this.getValidNextTileIds(boardGrid);
-      if (!validIds.has(tile.id)) {
+      // Enforce strict grid movement: only 1-step orthogonal neighbor from currentPos.
+      if (!this.isOrthogonalNeighbor(tile)) {
         return { accepted: false, reason: "not-adjacent", tile };
       }
 
-      this._lastClickAt = nowMs;
+      // Prevent stepping onto an already-triggered trap.
+      if (tile.state === TILE_STATES.TRIGGERED) {
+        return { accepted: false, reason: "already-triggered", tile };
+      }
+
+      this._lastMoveAt = nowMs;
       this.moves += 1;
 
       if (boardGrid.isSafeTile(tile.row, tile.col)) {
+        const isFirstVisit = !this.visitedSafeIds.has(tile.id);
         tile.state = TILE_STATES.VISITED;
         this.visitedSafeIds.add(tile.id);
         this.currentPos = { row: tile.row, col: tile.col };
-        this.score += 100;
+
+        if (isFirstVisit) {
+          this.score += 100;
+        }
 
         const reachedGoal =
           tile.row === boardGrid.destination.row &&
@@ -156,7 +182,7 @@
         return { accepted: true, outcome: "safe", tile };
       }
 
-      // Trap tile triggered: mark warning state and stop further moves for this attempt.
+      // Trap tile: reveal warning state and stop movement (character does not move onto traps).
       tile.state = TILE_STATES.TRIGGERED;
       this.status = ATTEMPT_STATUS.TRAPPED;
       return { accepted: true, outcome: "trap", tile };
