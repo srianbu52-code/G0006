@@ -4,11 +4,12 @@
   const TileMemory = (global.TileMemory = global.TileMemory || {});
 
   /**
-   * Application shell controller managing screens, canvas sizing, rendering, and level UI.
+   * Application shell controller managing screens, board grid, canvas sizing, and level UI.
    */
   class TileMemoryApp {
     constructor() {
       this.activeLevel = TileMemory.getLevelById(1);
+      this.boardGrid = new TileMemory.BoardGrid(this.activeLevel);
       this.currentScreen = "menu";
       this.canvasManager = null;
       this.renderer = null;
@@ -65,11 +66,12 @@
     }
 
     /**
-     * Switches the prepared active level configuration and updates UI + canvas.
+     * Switches the active level configuration, rebuilds the BoardGrid, and updates UI + canvas.
      * @param {number} levelId
      */
     selectLevel(levelId) {
       this.activeLevel = TileMemory.getLevelById(levelId);
+      this.boardGrid = new TileMemory.BoardGrid(this.activeLevel);
       this.hudManager.updateActiveLevel(this.activeLevel);
       if (this.currentScreen === "game") {
         this.render();
@@ -77,16 +79,16 @@
     }
 
     /**
-     * Draws the current level layout onto the responsive 2D canvas.
+     * Draws the current BoardGrid onto the responsive 2D canvas.
      */
     render() {
-      if (!this.renderer || !this.canvasManager) return;
+      if (!this.renderer || !this.canvasManager || !this.boardGrid) return;
       this.renderer.render(
         {
           width: this.canvasManager.width,
           height: this.canvasManager.height,
         },
-        this.activeLevel
+        this.boardGrid
       );
     }
   }

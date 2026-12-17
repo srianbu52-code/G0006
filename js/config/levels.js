@@ -4,9 +4,8 @@
   const TileMemory = (global.TileMemory = global.TileMemory || {});
 
   /**
-   * Five prepared levels with progressively increasing grid sizes,
-   * shorter preview windows, and tighter time budgets.
-   * Gameplay mechanics will consume these definitions later.
+   * Five prepared levels with progressively larger floor-tile grids,
+   * planned safe/trap tile counts, shorter preview windows, and time budgets.
    */
   const LEVELS = Object.freeze([
     Object.freeze({
@@ -16,6 +15,7 @@
       difficultyKey: "easy",
       rows: 2,
       cols: 3,
+      trapCount: 2,
       previewMs: 2500,
       timeLimitSec: 45,
       accentColor: "#34d399",
@@ -27,6 +27,7 @@
       difficultyKey: "normal",
       rows: 3,
       cols: 4,
+      trapCount: 4,
       previewMs: 2200,
       timeLimitSec: 60,
       accentColor: "#22d3ee",
@@ -38,6 +39,7 @@
       difficultyKey: "medium",
       rows: 4,
       cols: 4,
+      trapCount: 6,
       previewMs: 1800,
       timeLimitSec: 75,
       accentColor: "#fbbf24",
@@ -49,6 +51,7 @@
       difficultyKey: "hard",
       rows: 4,
       cols: 5,
+      trapCount: 8,
       previewMs: 1500,
       timeLimitSec: 90,
       accentColor: "#fb923c",
@@ -60,6 +63,7 @@
       difficultyKey: "expert",
       rows: 6,
       cols: 6,
+      trapCount: 15,
       previewMs: 1200,
       timeLimitSec: 120,
       accentColor: "#fb7185",
@@ -67,15 +71,17 @@
   ]);
 
   /**
-   * Returns total tiles and pair counts for a given level config.
+   * Returns total tiles and planned safe/trap counts for a level config.
    * @param {object} level
-   * @returns {{ totalTiles: number, totalPairs: number }}
+   * @returns {{ totalTiles: number, safeCount: number, trapCount: number }}
    */
   function getLevelMetrics(level) {
     const totalTiles = level.rows * level.cols;
+    const trapCount = Math.min(totalTiles, Math.max(0, level.trapCount || 0));
     return {
       totalTiles,
-      totalPairs: Math.floor(totalTiles / 2),
+      safeCount: totalTiles - trapCount,
+      trapCount,
     };
   }
 

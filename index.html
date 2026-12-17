@@ -35,7 +35,7 @@
       <span class="menu-kicker">2D Memory Puzzle</span>
       <h1 class="menu-title">Tile Memory</h1>
       <p class="menu-tagline">
-        Memorize the pattern, flip matching pairs, and conquer all 5 puzzle stages.
+        Memorize safe floor tiles, avoid hidden traps, and cross from Start to Goal across 5 puzzle levels.
       </p>
 
       <nav class="menu-actions" aria-label="Primary Menu">
@@ -155,8 +155,8 @@
               <dd id="spec-grid">2 × 3 (6 tiles)</dd>
             </div>
             <div>
-              <dt>Total Pairs</dt>
-              <dd id="spec-pairs">3 pairs</dd>
+              <dt>Tile Mix</dt>
+              <dd id="spec-pairs">4 safe • 2 traps</dd>
             </div>
             <div>
               <dt>Preview Time</dt>
@@ -209,22 +209,22 @@
         <li class="howto-item">
           <span class="howto-num">1</span>
           <div>
-            <strong>Memorize the Board</strong>
-            <p>At the start of each level, tiles briefly reveal their symbols before flipping face down.</p>
+            <strong>Memorize Safe Tiles</strong>
+            <p>At the start of each level, safe floor tiles and trap tiles are briefly shown before hiding.</p>
           </div>
         </li>
         <li class="howto-item">
           <span class="howto-num">2</span>
           <div>
-            <strong>Flip &amp; Match Pairs</strong>
-            <p>Select two tiles at a time to uncover matching pairs while keeping your move count low.</p>
+            <strong>Cross From Start to Goal</strong>
+            <p>Navigate from the Starting position to the Destination on the opposite side using only safe tiles.</p>
           </div>
         </li>
         <li class="howto-item">
           <span class="howto-num">3</span>
           <div>
-            <strong>Beat the Clock</strong>
-            <p>Clear every pair before time runs out across 5 progressively larger and faster levels.</p>
+            <strong>Avoid Traps &amp; Beat the Clock</strong>
+            <p>Stay clear of hidden traps and finish before time runs out across all 5 difficulty levels.</p>
           </div>
         </li>
       </ol>
@@ -238,6 +238,7 @@
   <!-- Ordered Scripts (compatible with both file:// and HTTP servers) -->
   <script defer src="js/config/levels.js"></script>
   <script defer src="js/core/canvasManager.js"></script>
+  <script defer src="js/core/boardGrid.js"></script>
   <script defer src="js/core/renderer.js"></script>
   <script defer src="js/ui/hudManager.js"></script>
   <script defer src="js/main.js"></script>

@@ -88,7 +88,7 @@
       this._sidebarButtons.clear();
 
       this.levels.forEach((level) => {
-        const { totalPairs } = this.getLevelMetrics(level);
+        const { totalTiles } = this.getLevelMetrics(level);
 
         const button = document.createElement("button");
         button.type = "button";
@@ -106,7 +106,7 @@
 
         const sub = document.createElement("span");
         sub.className = "level-item-sub";
-        sub.textContent = `${level.rows} × ${level.cols} • ${totalPairs} Pairs`;
+        sub.textContent = `${level.rows} × ${level.cols} • ${totalTiles} Tiles`;
 
         main.appendChild(title);
         main.appendChild(sub);
@@ -140,7 +140,7 @@
       this._modalCards.clear();
 
       this.levels.forEach((level) => {
-        const { totalTiles, totalPairs } = this.getLevelMetrics(level);
+        const { totalTiles, safeCount, trapCount } = this.getLevelMetrics(level);
 
         const card = document.createElement("button");
         card.type = "button";
@@ -163,7 +163,7 @@
 
         const meta = document.createElement("span");
         meta.className = "modal-level-meta";
-        meta.textContent = `${level.rows} × ${level.cols} (${totalTiles} tiles) • ${totalPairs} Pairs • ${level.timeLimitSec}s`;
+        meta.textContent = `${level.rows} × ${level.cols} (${totalTiles} tiles) • ${safeCount} Safe / ${trapCount} Traps • ${level.timeLimitSec}s`;
 
         card.appendChild(top);
         card.appendChild(meta);
@@ -308,7 +308,7 @@
      * @param {object} level
      */
     updateActiveLevel(level) {
-      const { totalTiles, totalPairs } = this.getLevelMetrics(level);
+      const { totalTiles, safeCount, trapCount } = this.getLevelMetrics(level);
       const totalLevels = this.levels.length;
 
       if (this.elements.menuPlaySub) {
@@ -346,7 +346,7 @@
         this.elements.specGrid.textContent = `${level.rows} × ${level.cols} (${totalTiles} tiles)`;
       }
       if (this.elements.specPairs) {
-        this.elements.specPairs.textContent = `${totalPairs} pairs`;
+        this.elements.specPairs.textContent = `${safeCount} safe • ${trapCount} traps`;
       }
       if (this.elements.specPreview) {
         this.elements.specPreview.textContent = `${(level.previewMs / 1000).toFixed(1)}s`;

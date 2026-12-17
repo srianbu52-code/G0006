@@ -4,7 +4,7 @@
   const TileMemory = (global.TileMemory = global.TileMemory || {});
 
   /**
-   * Draws a rounded rectangle path compatible across all Canvas 2D engines.
+   * Traces a rounded rectangle path compatible across all Canvas 2D contexts.
    * @param {CanvasRenderingContext2D} ctx
    * @param {number} x
    * @param {number} y
@@ -28,8 +28,8 @@
   }
 
   /**
-   * Renders the Tile Memory stage, board frame, and level-sized tile slot layout.
-   * Deliberately contains presentation logic only (no gameplay state yet).
+   * Renders the Tile Memory floor board, opposite-side Start and Destination anchors,
+   * and tiles prepared for Safe/Trap classification.
    */
   class Renderer {
     /**
@@ -40,28 +40,36 @@
         throw new Error("Renderer requires a valid 2D rendering context.");
       }
       this.ctx = ctx;
+      this.lastLayout = null;
     }
 
     /**
-     * Draws a complete frame for the given viewport size and active level config.
+     * Draws a complete frame for the viewport size and active BoardGrid.
      * @param {{ width: number, height: number }} viewport
-     * @param {object} level
+     * @param {object} boardGrid
      */
-    render(viewport, level) {
+    render(viewport, boardGrid) {
       const { width, height } = viewport;
-      if (width <= 0 || height <= 0 || !level) {
+      if (width <= 0 || height <= 0 || !boardGrid) {
         return;
       }
 
       const ctx = this.ctx;
       ctx.clearRect(0, 0, width, height);
 
-      this._drawBackground(width, height, level.accentColor);
-      this._drawBoardPreview(width, height, level);
+      this._drawBackground(width, height, boardGrid.level.accentColor);
+
+      const layout = this._computeBoardLayout(width, height, boardGrid);
+      this.lastLayout = layout;
+
+      this._drawCaption(width, layout, boardGrid.level);
+      this._drawBoardFrame(layout);
+      this._drawAnchorsAndConnectors(layout, boardGrid);
+      this._drawTiles(layout, boardGrid);
     }
 
     /**
-     * Paints the subtle radial backdrop and architectural dot grid.
+     * Paints the ambient gradient backdrop and subtle reference dot grid.
      * @param {number} width
      * @param {number} height
      * @param {string} accentColor
@@ -70,26 +78,25 @@
       const ctx = this.ctx;
 
       const bgGrad = ctx.createLinearGradient(0, 0, 0, height);
-      bgGrad.addColorStop(0, "#0d1425");
-      bgGrad.addColorStop(1, "#080c17");
+      bgGrad.addColorStop(0, "#0d1527");
+      bgGrad.addColorStop(1, "#070b14");
       ctx.fillStyle = bgGrad;
       ctx.fillRect(0, 0, width, height);
 
       const glow = ctx.createRadialGradient(
         width * 0.5,
-        height * 0.45,
-        10,
+        height * 0.48,
+        12,
         width * 0.5,
-        height * 0.45,
-        Math.max(width, height) * 0.6
+        height * 0.48,
+        Math.max(width, height) * 0.62
       );
-      glow.addColorStop(0, `${accentColor}1c`);
-      glow.addColorStop(1, "rgba(8, 12, 23, 0)");
+      glow.addColorStop(0, `${accentColor}1a`);
+      glow.addColorStop(1, "rgba(7, 11, 20, 0)");
       ctx.fillStyle = glow;
       ctx.fillRect(0, 0, width, height);
 
-      // Subtle reference dot grid
-      ctx.fillStyle = "rgba(148, 163, 184, 0.14)";
+      ctx.fillStyle = "rgba(148, 163, 184, 0.13)";
       const spacing = 28;
       for (let x = spacing; x < width; x += spacing) {
         for (let y = spacing; y < height; y += spacing) {
@@ -99,107 +106,452 @@
     }
 
     /**
-     * Computes responsive tile geometry and draws placeholder tile slots.
+     * Computes responsive square tile geometry and Start/Destination anchor rects
+     * ensuring every tile and both anchors fit inside the canvas without clipping.
      * @param {number} width
      * @param {number} height
+     * @param {object} boardGrid
+     * @returns {object}
+     */
+    _computeBoardLayout(width, height, boardGrid) {
+      const { rows, cols } = boardGrid;
+      const isHorizontal = width >= height * 0.92 || width >= 540;
+
+      const outerPadX = Math.max(14, Math.round(width * 0.035));
+      const topReserve = 42;
+      const bottomReserve = 48;
+
+      const availW = Math.max(160, width - outerPadX * 2);
+      const availH = Math.max(160, height - topReserve - bottomReserve);
+
+      // Estimate gap ratio and anchor pad size, then solve exact square tileSize.
+      const gapRatio = 0.14;
+      const framePadRatio = 0.16;
+
+      let tileSize;
+      let gap;
+      let framePad;
+      let anchorW;
+      let anchorH;
+      let connector;
+
+      if (isHorizontal) {
+        // Horizontal: [Start Pad] -- [Grid] -- [Goal Pad]
+        const widthUnits = cols + (cols - 1) * gapRatio + framePadRatio * 2 + 2.2;
+        const heightUnits = rows + (rows - 1) * gapRatio + framePadRatio * 2;
+        tileSize = Math.floor(Math.min(availW / widthUnits, availH / heightUnits));
+        tileSize = Math.max(22, Math.min(92, tileSize));
+
+        gap = Math.max(5, Math.min(16, Math.round(tileSize * gapRatio)));
+        framePad = Math.max(8, Math.min(18, Math.round(tileSize * framePadRatio)));
+        anchorW = Math.max(48, Math.min(84, Math.round(tileSize * 0.95)));
+        anchorH = Math.max(46, Math.min(84, tileSize));
+        connector = Math.max(8, Math.min(18, Math.round(tileSize * 0.2)));
+
+        // Clamp down if rounded values exceed available bounds.
+        const maxTileW = Math.floor(
+          (availW - (anchorW + connector) * 2 - framePad * 2 - gap * (cols - 1)) / cols
+        );
+        const maxTileH = Math.floor((availH - framePad * 2 - gap * (rows - 1)) / rows);
+        tileSize = Math.max(20, Math.min(tileSize, maxTileW, maxTileH));
+        anchorH = Math.max(40, Math.min(anchorH, tileSize * rows + gap * (rows - 1)));
+      } else {
+        // Portrait narrow screens: [Goal Pad] / [Grid] / [Start Pad]
+        const widthUnits = cols + (cols - 1) * gapRatio + framePadRatio * 2;
+        const heightUnits = rows + (rows - 1) * gapRatio + framePadRatio * 2 + 2.1;
+        tileSize = Math.floor(Math.min(availW / widthUnits, availH / heightUnits));
+        tileSize = Math.max(22, Math.min(82, tileSize));
+
+        gap = Math.max(5, Math.min(14, Math.round(tileSize * gapRatio)));
+        framePad = Math.max(8, Math.min(16, Math.round(tileSize * framePadRatio)));
+        anchorW = Math.max(66, Math.min(104, Math.round(tileSize * 1.3)));
+        anchorH = Math.max(38, Math.min(54, Math.round(tileSize * 0.85)));
+        connector = Math.max(8, Math.min(14, Math.round(tileSize * 0.18)));
+
+        const maxTileW = Math.floor((availW - framePad * 2 - gap * (cols - 1)) / cols);
+        const maxTileH = Math.floor(
+          (availH - (anchorH + connector) * 2 - framePad * 2 - gap * (rows - 1)) / rows
+        );
+        tileSize = Math.max(20, Math.min(tileSize, maxTileW, maxTileH));
+      }
+
+      const gridW = tileSize * cols + gap * (cols - 1);
+      const gridH = tileSize * rows + gap * (rows - 1);
+      const frameW = gridW + framePad * 2;
+      const frameH = gridH + framePad * 2;
+
+      let frameX;
+      let frameY;
+      let startRect;
+      let goalRect;
+
+      if (isHorizontal) {
+        const totalBandW = frameW + (anchorW + connector) * 2;
+        const bandX = Math.floor((width - totalBandW) / 2);
+        frameX = bandX + anchorW + connector;
+        frameY = Math.floor(topReserve + (availH - frameH) / 2);
+
+        const gridX = frameX + framePad;
+        const gridY = frameY + framePad;
+
+        const startTileY = gridY + boardGrid.start.row * (tileSize + gap);
+        const goalTileY = gridY + boardGrid.destination.row * (tileSize + gap);
+
+        startRect = {
+          x: bandX,
+          y: Math.round(startTileY + (tileSize - anchorH) / 2),
+          width: anchorW,
+          height: anchorH,
+          connectFrom: { x: bandX + anchorW, y: Math.round(startTileY + tileSize / 2) },
+          connectTo: { x: gridX, y: Math.round(startTileY + tileSize / 2) },
+        };
+
+        goalRect = {
+          x: frameX + frameW + connector,
+          y: Math.round(goalTileY + (tileSize - anchorH) / 2),
+          width: anchorW,
+          height: anchorH,
+          connectFrom: { x: gridX + gridW, y: Math.round(goalTileY + tileSize / 2) },
+          connectTo: {
+            x: frameX + frameW + connector,
+            y: Math.round(goalTileY + tileSize / 2),
+          },
+        };
+      } else {
+        const totalBandH = frameH + (anchorH + connector) * 2;
+        const bandY = Math.floor(topReserve + (availH - totalBandH) / 2);
+        frameX = Math.floor((width - frameW) / 2);
+        frameY = bandY + anchorH + connector;
+
+        const gridX = frameX + framePad;
+        const gridY = frameY + framePad;
+
+        const startTileX = gridX + boardGrid.start.col * (tileSize + gap);
+        const goalTileX = gridX + boardGrid.destination.col * (tileSize + gap);
+
+        goalRect = {
+          x: Math.max(
+            outerPadX,
+            Math.min(width - outerPadX - anchorW, Math.round(goalTileX + (tileSize - anchorW) / 2))
+          ),
+          y: bandY,
+          width: anchorW,
+          height: anchorH,
+          connectFrom: { x: Math.round(goalTileX + tileSize / 2), y: gridY },
+          connectTo: { x: Math.round(goalTileX + tileSize / 2), y: bandY + anchorH },
+        };
+
+        startRect = {
+          x: Math.max(
+            outerPadX,
+            Math.min(width - outerPadX - anchorW, Math.round(startTileX + (tileSize - anchorW) / 2))
+          ),
+          y: frameY + frameH + connector,
+          width: anchorW,
+          height: anchorH,
+          connectFrom: {
+            x: Math.round(startTileX + tileSize / 2),
+            y: frameY + frameH + connector,
+          },
+          connectTo: { x: Math.round(startTileX + tileSize / 2), y: gridY + gridH },
+        };
+      }
+
+      return {
+        isHorizontal,
+        tileSize,
+        gap,
+        framePad,
+        gridX: frameX + framePad,
+        gridY: frameY + framePad,
+        gridW,
+        gridH,
+        frameX,
+        frameY,
+        frameW,
+        frameH,
+        startRect,
+        goalRect,
+      };
+    }
+
+    /**
+     * Draws the level caption above the board frame.
+     * @param {number} width
+     * @param {object} layout
      * @param {object} level
      */
-    _drawBoardPreview(width, height, level) {
+    _drawCaption(width, layout, level) {
       const ctx = this.ctx;
-      const { rows, cols, accentColor } = level;
+      const captionY = layout.isHorizontal ? layout.frameY - 12 : layout.goalRect.y - 10;
 
-      const stagePadding = Math.max(20, Math.min(width, height) * 0.08);
-      const headerHeight = 36;
-      const availWidth = Math.max(120, width - stagePadding * 2);
-      const availHeight = Math.max(120, height - stagePadding * 2 - headerHeight);
-
-      const gap = Math.max(8, Math.min(18, Math.min(availWidth, availHeight) * 0.035));
-      const maxTileWidth = (availWidth - gap * (cols - 1)) / cols;
-      const maxTileHeight = (availHeight - gap * (rows - 1)) / rows;
-      const tileSize = Math.max(24, Math.floor(Math.min(maxTileWidth, maxTileHeight)));
-
-      const gridWidth = tileSize * cols + gap * (cols - 1);
-      const gridHeight = tileSize * rows + gap * (rows - 1);
-      const startX = Math.floor((width - gridWidth) / 2);
-      const startY = Math.floor((height - gridHeight + headerHeight * 0.5) / 2);
-
-      // Board container frame
-      const framePad = Math.max(12, gap);
-      traceRoundedRect(
-        ctx,
-        startX - framePad,
-        startY - framePad,
-        gridWidth + framePad * 2,
-        gridHeight + framePad * 2,
-        16
-      );
-      ctx.fillStyle = "rgba(15, 23, 42, 0.72)";
-      ctx.fill();
-      ctx.lineWidth = 1;
-      ctx.strokeStyle = "rgba(148, 163, 184, 0.18)";
-      ctx.stroke();
-
-      // Stage caption above board
-      ctx.fillStyle = "rgba(226, 232, 240, 0.85)";
+      ctx.fillStyle = "rgba(226, 232, 240, 0.9)";
       ctx.font = '600 13px "Inter", "Segoe UI", system-ui, sans-serif';
       ctx.textAlign = "center";
       ctx.textBaseline = "bottom";
       ctx.fillText(
-        `Level ${level.id}: ${level.name} • ${rows} × ${cols} Board Layout`,
+        `Level ${level.id}: ${level.name} • ${level.rows} × ${level.cols} Floor Board`,
         width / 2,
-        startY - framePad - 10
+        Math.max(22, captionY)
       );
-
-      // Placeholder tile slots
-      const tileRadius = Math.max(6, Math.min(14, tileSize * 0.14));
-      for (let r = 0; r < rows; r += 1) {
-        for (let c = 0; c < cols; c += 1) {
-          const x = startX + c * (tileSize + gap);
-          const y = startY + r * (tileSize + gap);
-          this._drawPlaceholderTile(x, y, tileSize, tileRadius, accentColor);
-        }
-      }
     }
 
     /**
-     * Draws an individual inactive placeholder tile slot.
+     * Draws the main board tray framing the square floor tiles.
+     * @param {object} layout
+     */
+    _drawBoardFrame(layout) {
+      const ctx = this.ctx;
+      const { frameX, frameY, frameW, frameH } = layout;
+
+      ctx.save();
+      ctx.shadowColor = "rgba(0, 0, 0, 0.55)";
+      ctx.shadowBlur = 24;
+      ctx.shadowOffsetY = 10;
+
+      traceRoundedRect(ctx, frameX, frameY, frameW, frameH, 18);
+      const trayGrad = ctx.createLinearGradient(frameX, frameY, frameX, frameY + frameH);
+      trayGrad.addColorStop(0, "rgba(18, 27, 46, 0.95)");
+      trayGrad.addColorStop(1, "rgba(11, 17, 32, 0.96)");
+      ctx.fillStyle = trayGrad;
+      ctx.fill();
+      ctx.restore();
+
+      traceRoundedRect(ctx, frameX, frameY, frameW, frameH, 18);
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = "rgba(148, 163, 184, 0.24)";
+      ctx.stroke();
+    }
+
+    /**
+     * Draws the opposite-side Start and Destination anchors and their path connectors.
+     * @param {object} layout
+     * @param {object} boardGrid
+     */
+    _drawAnchorsAndConnectors(layout, boardGrid) {
+      this._drawConnector(layout.startRect.connectFrom, layout.startRect.connectTo, "#34d399");
+      this._drawConnector(layout.goalRect.connectFrom, layout.goalRect.connectTo, "#fbbf24");
+
+      this._drawAnchorPad(layout.startRect, {
+        label: boardGrid.start.label,
+        primary: "#10b981",
+        glow: "#34d399",
+        icon: "start",
+      });
+
+      this._drawAnchorPad(layout.goalRect, {
+        label: boardGrid.destination.label,
+        primary: "#d97706",
+        glow: "#fbbf24",
+        icon: "goal",
+      });
+    }
+
+    /**
+     * Draws a glowing dashed connector line between an anchor pad and its edge tile.
+     * @param {{ x: number, y: number }} from
+     * @param {{ x: number, y: number }} to
+     * @param {string} color
+     */
+    _drawConnector(from, to, color) {
+      const ctx = this.ctx;
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(from.x, from.y);
+      ctx.lineTo(to.x, to.y);
+      ctx.lineWidth = 3;
+      ctx.lineCap = "round";
+      ctx.strokeStyle = `${color}aa`;
+      ctx.setLineDash([4, 4]);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    /**
+     * Draws a distinct Start or Destination pad with icon and label.
+     * @param {{ x: number, y: number, width: number, height: number }} rect
+     * @param {{ label: string, primary: string, glow: string, icon: "start"|"goal" }} style
+     */
+    _drawAnchorPad(rect, style) {
+      const ctx = this.ctx;
+      const { x, y, width, height } = rect;
+      const cx = x + width / 2;
+      const cy = y + height / 2;
+
+      ctx.save();
+      ctx.shadowColor = `${style.glow}45`;
+      ctx.shadowBlur = 16;
+      traceRoundedRect(ctx, x, y, width, height, 14);
+      const padGrad = ctx.createLinearGradient(x, y, x, y + height);
+      padGrad.addColorStop(0, `${style.primary}38`);
+      padGrad.addColorStop(1, "rgba(15, 23, 42, 0.94)");
+      ctx.fillStyle = padGrad;
+      ctx.fill();
+      ctx.restore();
+
+      traceRoundedRect(ctx, x, y, width, height, 14);
+      ctx.lineWidth = 1.75;
+      ctx.strokeStyle = `${style.glow}cc`;
+      ctx.stroke();
+
+      const compact = height < 48;
+      const iconY = compact ? cy - 6 : cy - 9;
+
+      // Icon emblem
+      ctx.save();
+      ctx.fillStyle = style.glow;
+      ctx.strokeStyle = style.glow;
+      if (style.icon === "start") {
+        // Play / Origin arrow badge
+        const r = compact ? 6 : 8;
+        ctx.beginPath();
+        ctx.moveTo(cx - r * 0.5, iconY - r * 0.75);
+        ctx.lineTo(cx + r * 0.85, iconY);
+        ctx.lineTo(cx - r * 0.5, iconY + r * 0.75);
+        ctx.closePath();
+        ctx.fill();
+      } else {
+        // Destination diamond star / target emblem
+        const r = compact ? 6.5 : 8.5;
+        ctx.beginPath();
+        ctx.moveTo(cx, iconY - r);
+        ctx.lineTo(cx + r, iconY);
+        ctx.lineTo(cx, iconY + r);
+        ctx.lineTo(cx - r, iconY);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
+
+      // Label
+      ctx.fillStyle = "#f8fafc";
+      ctx.font = `700 ${compact ? 10 : 11}px "Inter", "Segoe UI", system-ui, sans-serif`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(style.label, cx, compact ? cy + 10 : cy + 13);
+    }
+
+    /**
+     * Draws every square floor tile in the grid with spacing, borders, and type-ready styling.
+     * @param {object} layout
+     * @param {object} boardGrid
+     */
+    _drawTiles(layout, boardGrid) {
+      const { tileSize, gap, gridX, gridY } = layout;
+      const radius = Math.max(5, Math.min(14, Math.round(tileSize * 0.16)));
+
+      boardGrid.forEachTile((tile) => {
+        const x = gridX + tile.col * (tileSize + gap);
+        const y = gridY + tile.row * (tileSize + gap);
+        this._drawFloorTile(x, y, tileSize, radius, tile);
+      });
+    }
+
+    /**
+     * Draws an individual square floor tile, styled for floor, safe, or trap states.
      * @param {number} x
      * @param {number} y
      * @param {number} size
      * @param {number} radius
-     * @param {string} accentColor
+     * @param {object} tile
      */
-    _drawPlaceholderTile(x, y, size, radius, accentColor) {
+    _drawFloorTile(x, y, size, radius, tile) {
       const ctx = this.ctx;
+      const { TILE_TYPES, TILE_STATES } = TileMemory;
+      const isRevealedOrActive = tile.state !== TILE_STATES.DEFAULT;
+      const isCheckerAlt = (tile.row + tile.col) % 2 === 1;
 
+      let topColor = isCheckerAlt ? "#25334f" : "#2b3b5c";
+      let bottomColor = isCheckerAlt ? "#182338" : "#1c2841";
+      let borderColor = "rgba(148, 163, 184, 0.34)";
+      let accentPip = "rgba(129, 140, 248, 0.42)";
+
+      if (isRevealedOrActive && tile.type === TILE_TYPES.SAFE) {
+        topColor = "#115e4b";
+        bottomColor = "#0a3b30";
+        borderColor = "rgba(52, 211, 153, 0.85)";
+        accentPip = "#34d399";
+      } else if (isRevealedOrActive && tile.type === TILE_TYPES.TRAP) {
+        topColor = "#6b1d33";
+        bottomColor = "#3f101f";
+        borderColor = "rgba(251, 113, 133, 0.88)";
+        accentPip = "#fb7185";
+      } else if (tile.isStartAdjacent) {
+        borderColor = "rgba(52, 211, 153, 0.58)";
+        accentPip = "rgba(52, 211, 153, 0.55)";
+      } else if (tile.isGoalAdjacent) {
+        borderColor = "rgba(251, 191, 36, 0.58)";
+        accentPip = "rgba(251, 191, 36, 0.55)";
+      }
+
+      // Tile drop shadow
+      ctx.save();
+      ctx.shadowColor = "rgba(0, 0, 0, 0.4)";
+      ctx.shadowBlur = 8;
+      ctx.shadowOffsetY = 3;
       traceRoundedRect(ctx, x, y, size, size, radius);
       const tileGrad = ctx.createLinearGradient(x, y, x, y + size);
-      tileGrad.addColorStop(0, "#1e293b");
-      tileGrad.addColorStop(1, "#131c2e");
+      tileGrad.addColorStop(0, topColor);
+      tileGrad.addColorStop(1, bottomColor);
       ctx.fillStyle = tileGrad;
       ctx.fill();
+      ctx.restore();
 
-      ctx.lineWidth = 1.25;
-      ctx.strokeStyle = "rgba(148, 163, 184, 0.22)";
+      // Outer tile border
+      traceRoundedRect(ctx, x, y, size, size, radius);
+      ctx.lineWidth = tile.isStartAdjacent || tile.isGoalAdjacent ? 1.8 : 1.4;
+      ctx.strokeStyle = borderColor;
       ctx.stroke();
 
-      // Subtle inner emblem showing tile slot readiness
-      const emblemSize = Math.max(8, size * 0.24);
+      // Crisp inner bevel highlight
+      const inset = Math.max(3, Math.round(size * 0.08));
+      if (size > 26) {
+        traceRoundedRect(
+          ctx,
+          x + inset,
+          y + inset,
+          size - inset * 2,
+          size - inset * 2,
+          Math.max(3, radius - 2)
+        );
+        ctx.lineWidth = 1;
+        ctx.strokeStyle = "rgba(255, 255, 255, 0.07)";
+        ctx.stroke();
+      }
+
+      // Center floor emblem (ready for safe/trap iconography in gameplay)
       const cx = x + size / 2;
       const cy = y + size / 2;
-      traceRoundedRect(
-        ctx,
-        cx - emblemSize / 2,
-        cy - emblemSize / 2,
-        emblemSize,
-        emblemSize,
-        Math.max(3, emblemSize * 0.25)
-      );
-      ctx.fillStyle = `${accentColor}26`;
-      ctx.fill();
-      ctx.lineWidth = 1;
-      ctx.strokeStyle = `${accentColor}66`;
-      ctx.stroke();
+      const emblemR = Math.max(3.5, Math.min(9, size * 0.13));
+
+      ctx.save();
+      if (isRevealedOrActive && tile.type === TILE_TYPES.TRAP) {
+        ctx.strokeStyle = accentPip;
+        ctx.lineWidth = Math.max(2, size * 0.055);
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.moveTo(cx - emblemR, cy - emblemR);
+        ctx.lineTo(cx + emblemR, cy + emblemR);
+        ctx.moveTo(cx + emblemR, cy - emblemR);
+        ctx.lineTo(cx - emblemR, cy + emblemR);
+        ctx.stroke();
+      } else if (isRevealedOrActive && tile.type === TILE_TYPES.SAFE) {
+        ctx.fillStyle = accentPip;
+        ctx.beginPath();
+        ctx.arc(cx, cy, emblemR * 0.9, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        // Subtle diamond floor tile socket
+        ctx.fillStyle = accentPip;
+        ctx.beginPath();
+        ctx.moveTo(cx, cy - emblemR);
+        ctx.lineTo(cx + emblemR, cy);
+        ctx.lineTo(cx, cy + emblemR);
+        ctx.lineTo(cx - emblemR, cy);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
     }
   }
 
