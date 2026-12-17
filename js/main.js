@@ -4,11 +4,12 @@
   const TileMemory = (global.TileMemory = global.TileMemory || {});
 
   /**
-   * Application shell controller that wires canvas sizing, rendering, and level UI.
+   * Application shell controller managing screens, canvas sizing, rendering, and level UI.
    */
   class TileMemoryApp {
     constructor() {
       this.activeLevel = TileMemory.getLevelById(1);
+      this.currentScreen = "menu";
       this.canvasManager = null;
       this.renderer = null;
       this.hudManager = null;
@@ -31,21 +32,48 @@
         levels: TileMemory.LEVELS,
         getLevelMetrics: TileMemory.getLevelMetrics,
         onLevelSelect: (levelId) => this.selectLevel(levelId),
+        onStartGame: () => this.openGameScreen(),
+        onReturnToMenu: () => this.openMenuScreen(),
       });
 
       this.hudManager.init(this.activeLevel);
       this.canvasManager.init();
-      this.render();
     }
 
     /**
-     * Switches the prepared active level configuration and redraws the stage.
+     * Transitions from the Main Menu to the Game Screen and sizes the canvas.
+     */
+    openGameScreen() {
+      this.currentScreen = "game";
+      this.hudManager.showGameScreen();
+
+      // Re-measure canvas once the Game Screen container becomes visible.
+      global.requestAnimationFrame(() => {
+        if (this.canvasManager) {
+          this.canvasManager.resize();
+          this.render();
+        }
+      });
+    }
+
+    /**
+     * Returns from the Game Screen back to the Main Menu.
+     */
+    openMenuScreen() {
+      this.currentScreen = "menu";
+      this.hudManager.showMenuScreen();
+    }
+
+    /**
+     * Switches the prepared active level configuration and updates UI + canvas.
      * @param {number} levelId
      */
     selectLevel(levelId) {
       this.activeLevel = TileMemory.getLevelById(levelId);
       this.hudManager.updateActiveLevel(this.activeLevel);
-      this.render();
+      if (this.currentScreen === "game") {
+        this.render();
+      }
     }
 
     /**
