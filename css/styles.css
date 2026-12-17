@@ -754,6 +754,201 @@ body {
   transform: translateY(-1px);
 }
 
+.btn-success {
+  background: linear-gradient(135deg, #10b981, #059669);
+  color: #ffffff;
+  box-shadow: 0 10px 24px -6px rgba(16, 185, 129, 0.65);
+}
+
+.btn-success:hover {
+  background: linear-gradient(135deg, #34d399, #10b981);
+  transform: translateY(-1px);
+}
+
+/* Status Pill Victory Variant */
+.board-status-pill.is-victory {
+  color: #d1fae5;
+  background: rgba(6, 78, 59, 0.92);
+  border-color: rgba(52, 211, 153, 0.72);
+}
+
+/* Locked Level State */
+.level-item.is-locked,
+.modal-level-card.is-locked {
+  opacity: 0.52;
+  cursor: not-allowed;
+}
+
+.level-item.is-locked:hover,
+.modal-level-card.is-locked:hover {
+  transform: none;
+  border-color: var(--border-subtle);
+  background: var(--bg-elevated);
+}
+
+.difficulty-locked {
+  color: var(--text-muted);
+  background: rgba(100, 116, 139, 0.16);
+  border-color: rgba(100, 116, 139, 0.3);
+}
+
+/* Victory & Final Completion Overlay */
+.victory-overlay {
+  position: absolute;
+  inset: 0;
+  padding: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(5, 18, 20, 0.56);
+  backdrop-filter: blur(5px);
+  z-index: 9;
+  animation: overlayFadeIn 0.28s ease-out;
+}
+
+.victory-card {
+  width: 100%;
+  max-width: 390px;
+  padding: 24px 22px 22px;
+  border-radius: 24px;
+  background: linear-gradient(165deg, rgba(16, 36, 42, 0.96), rgba(11, 18, 34, 0.97));
+  border: 1px solid rgba(52, 211, 153, 0.55);
+  box-shadow:
+    0 26px 58px -12px rgba(0, 0, 0, 0.85),
+    0 0 42px rgba(16, 185, 129, 0.26);
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 11px;
+  animation: victoryPopIn 0.36s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.victory-card.is-final {
+  border-color: rgba(251, 191, 36, 0.72);
+  box-shadow:
+    0 26px 58px -12px rgba(0, 0, 0, 0.85),
+    0 0 48px rgba(251, 191, 36, 0.3);
+}
+
+.victory-emblem {
+  width: 56px;
+  height: 56px;
+  border-radius: 18px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.7rem;
+  color: #fde68a;
+  background: linear-gradient(145deg, rgba(16, 185, 129, 0.28), rgba(251, 191, 36, 0.24));
+  border: 1px solid rgba(251, 191, 36, 0.55);
+  box-shadow: 0 0 24px rgba(251, 191, 36, 0.28);
+  animation: emblemCelebrate 1.8s ease-in-out infinite;
+}
+
+.victory-badge {
+  padding: 4px 12px;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: #a7f3d0;
+  background: rgba(16, 185, 129, 0.2);
+  border: 1px solid rgba(52, 211, 153, 0.45);
+}
+
+.victory-card.is-final .victory-badge {
+  color: #fde68a;
+  background: rgba(245, 158, 11, 0.22);
+  border-color: rgba(251, 191, 36, 0.55);
+}
+
+.victory-title {
+  font-size: 1.7rem;
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  background: linear-gradient(135deg, #ffffff 10%, #a7f3d0 58%, #fde68a 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.victory-message {
+  font-size: 0.87rem;
+  line-height: 1.48;
+  color: #cbd5e1;
+}
+
+.victory-stats {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+  margin-top: 2px;
+}
+
+.victory-stats div {
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: rgba(15, 23, 42, 0.68);
+  border: 1px solid rgba(148, 163, 184, 0.18);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.victory-stats span {
+  font-size: 0.68rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+}
+
+.victory-stats strong {
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.victory-actions {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 4px;
+}
+
+@keyframes overlayFadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes victoryPopIn {
+  0% {
+    opacity: 0;
+    transform: scale(0.9) translateY(10px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes emblemCelebrate {
+  0%,
+  100% {
+    transform: translateY(0) scale(1);
+  }
+  50% {
+    transform: translateY(-4px) scale(1.06);
+  }
+}
+
 /* Buttons */
 .btn {
   appearance: none;

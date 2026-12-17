@@ -53,7 +53,8 @@
      *   hoveredTileId?: string|null,
      *   currentPos?: { row: number, col: number }|null,
      *   playerCharacter?: object|null,
-     *   timeMs?: number
+     *   timeMs?: number,
+     *   celebrationElapsedMs?: number|null
      * }} [renderOptions]
      */
     render(viewport, boardGrid, renderOptions = {}) {
@@ -81,6 +82,17 @@
 
       if (renderOptions.playerCharacter) {
         renderOptions.playerCharacter.draw(ctx, layout, renderOptions.timeMs);
+      }
+
+      if (
+        typeof renderOptions.celebrationElapsedMs === "number" &&
+        renderOptions.celebrationElapsedMs >= 0
+      ) {
+        this._drawCelebrationParticles(
+          layout,
+          boardGrid,
+          renderOptions.celebrationElapsedMs
+        );
       }
     }
 
@@ -496,6 +508,7 @@
       const validTileIds = renderOptions.validTileIds || null;
       const hoveredTileId = renderOptions.hoveredTileId || null;
       const currentPos = renderOptions.currentPos || null;
+      const timeMs = typeof renderOptions.timeMs === "number" ? renderOptions.timeMs : 0;
 
       boardGrid.forEachTile((tile) => {
         const x = gridX + tile.col * (tileSize + gap);
@@ -509,8 +522,66 @@
           isValidNext,
           isHovered,
           isCurrent,
+          timeMs,
         });
       });
+    }
+
+    /**
+     * Renders celebratory golden & emerald particles bursting from the destination tile.
+     * @param {object} layout
+     * @param {object} boardGrid
+     * @param {number} elapsedMs
+     */
+    _drawCelebrationParticles(layout, boardGrid, elapsedMs) {
+      const ctx = this.ctx;
+      const { gridX, gridY, tileSize, gap } = layout;
+      const stride = tileSize + gap;
+      const originX = gridX + boardGrid.destination.col * stride + tileSize / 2;
+      const originY = gridY + boardGrid.destination.row * stride + tileSize / 2;
+
+      const durationMs = 2400;
+      const progress = Math.min(1, elapsedMs / durationMs);
+      if (progress >= 1) return;
+
+      const colors = ["#34d399", "#fbbf24", "#38bdf8", "#a7f3d0", "#fde68a"];
+      const particleCount = 26;
+      const maxSpread = Math.max(tileSize * 1.9, Math.min(layout.gridW, layout.gridH) * 0.7);
+
+      ctx.save();
+      // Expanding golden-emerald celebration ring around the destination tile
+      const ringAlpha = Math.max(0, 1 - progress * 1.25);
+      if (ringAlpha > 0) {
+        ctx.beginPath();
+        ctx.arc(originX, originY, tileSize * (0.45 + progress * 1.2), 0, Math.PI * 2);
+        ctx.lineWidth = Math.max(2, 4 * (1 - progress));
+        ctx.strokeStyle = `rgba(251, 191, 36, ${ringAlpha.toFixed(3)})`;
+        ctx.stroke();
+      }
+
+      for (let i = 0; i < particleCount; i += 1) {
+        const angle = (i / particleCount) * Math.PI * 2 + (i % 3) * 0.22;
+        const speedScale = 0.55 + ((i * 37) % 10) / 15;
+        const eased = 1 - Math.pow(1 - progress, 2.2);
+        const dist = eased * maxSpread * speedScale;
+        const gravity = progress * progress * tileSize * 0.75;
+
+        const px = originX + Math.cos(angle) * dist;
+        const py = originY + Math.sin(angle) * dist + gravity;
+        const alpha = Math.max(0, 1 - Math.pow(progress, 1.6));
+        const pSize = Math.max(2.5, tileSize * 0.08 * (1 - progress * 0.45));
+
+        ctx.globalAlpha = alpha;
+        ctx.fillStyle = colors[i % colors.length];
+        ctx.beginPath();
+        if (i % 2 === 0) {
+          ctx.arc(px, py, pSize, 0, Math.PI * 2);
+        } else {
+          ctx.rect(px - pSize, py - pSize, pSize * 2, pSize * 2);
+        }
+        ctx.fill();
+      }
+      ctx.restore();
     }
 
     /**
@@ -599,12 +670,13 @@
         accentPip = "#6ee7b7";
         glowColor = "rgba(52, 211, 153, 0.32)";
       } else if (isRevealedOrActive && tile.type === TILE_TYPES.TRAP) {
-        topColor = "#9f1239";
-        bottomColor = "#580920";
-        borderColor = "#fb7185";
-        borderWidth = 2.2;
-        accentPip = "#fda4af";
-        glowColor = "rgba(251, 113, 133, 0.4)";
+        const pulse = 0.5 + 0.5 * Math.sin(((flags.timeMs || 0) / 1000) * 6.5);
+        topColor = "#b91c1c";
+        bottomColor = "#580a1e";
+        borderColor = `rgba(251, 113, 133, ${(0.72 + pulse * 0.28).toFixed(3)})`;
+        borderWidth = 2.4;
+        accentPip = "#fecdd3";
+        glowColor = `rgba(244, 63, 94, ${(0.35 + pulse * 0.3).toFixed(3)})`;
       } else if (flags.isValidNext) {
         topColor = flags.isHovered ? "#334873" : "#2d3f64";
         bottomColor = flags.isHovered ? "#213050" : "#1d2b47";

@@ -3,6 +3,8 @@
 
   const TileMemory = (global.TileMemory = global.TileMemory || {});
 
+  const STORAGE_KEY_UNLOCKED = "tileMemory_highestUnlockedLevel";
+
   const ARROW_DELTAS = Object.freeze({
     ArrowUp: Object.freeze({ dr: -1, dc: 0 }),
     ArrowDown: Object.freeze({ dr: 1, dc: 0 }),
@@ -11,11 +13,13 @@
   });
 
   /**
-   * Application shell controller managing screens, board generation,
-   * memory preview/countdown flow, mouse/keyboard movement, character animation, and rendering.
+   * Application shell controller managing screens, level progression/unlocking,
+   * board generation, memory preview/countdown, movement, trap Game Over,
+   * and destination Victory celebration.
    */
   class TileMemoryApp {
     constructor() {
+      this.highestUnlockedLevel = this._loadUnlockedLevel();
       this.activeLevel = TileMemory.getLevelById(1);
       this.tileGenerator = new TileMemory.TileGenerator();
       this.boardGrid = this._createPopulatedBoard(this.activeLevel);
@@ -26,10 +30,60 @@
       this.currentScreen = "menu";
       this.hoveredTileId = null;
       this._animRafId = null;
+      this._outcomeTimerId = null;
+      this._celebrationStartMs = null;
+
       this.canvasManager = null;
       this.renderer = null;
       this.hudManager = null;
       this.previewController = null;
+    }
+
+    /**
+     * Loads highest unlocked level from localStorage (clamped to [1, totalLevels]).
+     * @returns {number}
+     */
+    _loadUnlockedLevel() {
+      const maxLevel = TileMemory.LEVELS.length;
+      try {
+        const raw = global.localStorage && global.localStorage.getItem(STORAGE_KEY_UNLOCKED);
+        const parsed = Number.parseInt(raw, 10);
+        if (Number.isFinite(parsed) && parsed >= 1) {
+          return Math.min(maxLevel, parsed);
+        }
+      } catch (_err) {
+        // Ignore storage access errors in restricted environments.
+      }
+      return 1;
+    }
+
+    /**
+     * Persists highest unlocked level safely.
+     * @param {number} levelId
+     */
+    _saveUnlockedLevel(levelId) {
+      try {
+        if (global.localStorage) {
+          global.localStorage.setItem(STORAGE_KEY_UNLOCKED, String(levelId));
+        }
+      } catch (_err) {
+        // Ignore storage access errors in restricted environments.
+      }
+    }
+
+    /**
+     * Unlocks up to the requested level ID (clamped to the 5 available levels).
+     * @param {number} levelId
+     */
+    unlockUpTo(levelId) {
+      const clamped = Math.max(1, Math.min(TileMemory.LEVELS.length, levelId));
+      if (clamped > this.highestUnlockedLevel) {
+        this.highestUnlockedLevel = clamped;
+        this._saveUnlockedLevel(clamped);
+        if (this.hudManager) {
+          this.hudManager.updateUnlockedLevels(this.highestUnlockedLevel);
+        }
+      }
     }
 
     /**
@@ -63,6 +117,7 @@
         onStartGame: () => this.openGameScreen(),
         onReturnToMenu: () => this.openMenuScreen(),
         onRestartLevel: () => this.restartLevel(),
+        onContinueNextLevel: () => this.continueToNextLevel(),
       });
 
       this.previewController = new TileMemory.PreviewController({
@@ -71,7 +126,7 @@
 
       this._bindCanvasEvents(canvas);
       this._bindKeyboardEvents(canvas);
-      this.hudManager.init(this.activeLevel);
+      this.hudManager.init(this.activeLevel, this.highestUnlockedLevel);
       this.canvasManager.init();
     }
 
@@ -174,16 +229,17 @@
 
     /**
      * Unified movement pipeline shared by mouse clicks and arrow keys.
-     * Validates grid adjacency, blocks moves during animation, and animates only safe tiles.
+     * Handles safe continuation, trap Game Over, and destination Victory.
      * @param {object|null} tile
      * @param {HTMLCanvasElement} canvas
      */
     _attemptMoveToTile(tile, canvas) {
+      const nowMs = performance.now();
       const result = this.tileInteraction.selectTile(
         tile,
         this.boardGrid,
         this.previewController.phase,
-        performance.now(),
+        nowMs,
         this.playerCharacter.isMoving()
       );
 
@@ -195,12 +251,79 @@
         result
       );
 
-      if (result.accepted) {
-        if (result.outcome === "safe" || result.outcome === "goal") {
-          this.playerCharacter.moveTo(result.tile.row, result.tile.col);
+      if (!result.accepted) {
+        return;
+      }
+
+      if (result.outcome === "safe") {
+        this.playerCharacter.moveTo(result.tile.row, result.tile.col, nowMs);
+      } else if (result.outcome === "trap") {
+        this._handleTrapTriggered();
+      } else if (result.outcome === "goal") {
+        this.playerCharacter.moveTo(result.tile.row, result.tile.col, nowMs);
+        this._handleDestinationReached(nowMs);
+      }
+
+      this._updateHoverCursor(canvas, tile);
+      this.render(nowMs);
+    }
+
+    /**
+     * Stops movement and shows the Game Over overlay after a trap is triggered.
+     */
+    _handleTrapTriggered() {
+      this._clearOutcomeTimer();
+      const stats = {
+        score: this.tileInteraction.score,
+        moves: this.tileInteraction.moves,
+      };
+      const level = this.activeLevel;
+
+      this._outcomeTimerId = global.setTimeout(() => {
+        this._outcomeTimerId = null;
+        if (this.currentScreen === "game") {
+          this.hudManager.showGameOverOverlay(stats, level);
         }
-        this._updateHoverCursor(canvas, tile);
-        this.render();
+      }, 260);
+    }
+
+    /**
+     * Triggers the destination celebration, unlocks the next level (if any),
+     * and presents the Victory or Final Completion screen.
+     * @param {number} nowMs
+     */
+    _handleDestinationReached(nowMs) {
+      this._clearOutcomeTimer();
+      this._celebrationStartMs = nowMs;
+
+      const totalLevels = TileMemory.LEVELS.length;
+      const isFinalLevel = this.activeLevel.id >= totalLevels;
+
+      if (!isFinalLevel) {
+        this.unlockUpTo(this.activeLevel.id + 1);
+      }
+
+      const stats = {
+        score: this.tileInteraction.score,
+        moves: this.tileInteraction.moves,
+      };
+      const level = this.activeLevel;
+
+      this._outcomeTimerId = global.setTimeout(() => {
+        this._outcomeTimerId = null;
+        if (this.currentScreen === "game") {
+          this.hudManager.showVictoryOverlay(stats, level, isFinalLevel);
+        }
+      }, 320);
+    }
+
+    /**
+     * Cancels any pending Game Over / Victory display timeout.
+     */
+    _clearOutcomeTimer() {
+      if (this._outcomeTimerId !== null) {
+        global.clearTimeout(this._outcomeTimerId);
+        this._outcomeTimerId = null;
       }
     }
 
@@ -260,17 +383,18 @@
     }
 
     /**
-     * Starts the 60fps animation loop for character idle bobbing and tile movement.
+     * Starts the 60fps animation loop for character idle bobbing, movement, and celebration.
      */
     _startRenderLoop() {
       if (this._animRafId !== null) {
         return;
       }
-      const tick = (nowMs) => {
+      const tick = () => {
         if (this.currentScreen !== "game") {
           this._animRafId = null;
           return;
         }
+        const nowMs = performance.now();
         this.playerCharacter.update(nowMs);
         this.render(nowMs);
         this._animRafId = global.requestAnimationFrame(tick);
@@ -293,6 +417,8 @@
      * sizes the canvas, and starts the memory preview + 3, 2, 1 countdown.
      */
     openGameScreen() {
+      this._clearOutcomeTimer();
+      this._celebrationStartMs = null;
       this.currentScreen = "game";
       this.tileInteraction.reset();
       this.hoveredTileId = null;
@@ -315,6 +441,8 @@
      * Returns from the Game Screen back to the Main Menu and stops pending timers.
      */
     openMenuScreen() {
+      this._clearOutcomeTimer();
+      this._celebrationStartMs = null;
       this.currentScreen = "menu";
       this.hoveredTileId = null;
       this.tileInteraction.reset();
@@ -326,11 +454,18 @@
     }
 
     /**
-     * Switches the active level configuration, generates a valid board,
+     * Switches the active unlocked level configuration, generates a valid board,
      * places the character at the starting tile, and runs preview if on Game Screen.
      * @param {number} levelId
+     * @returns {boolean}
      */
     selectLevel(levelId) {
+      if (levelId > this.highestUnlockedLevel) {
+        return false;
+      }
+
+      this._clearOutcomeTimer();
+      this._celebrationStartMs = null;
       if (this.previewController) {
         this.previewController.stop();
       }
@@ -344,6 +479,22 @@
       if (this.currentScreen === "game") {
         this.previewController.start(this.boardGrid);
       }
+      return true;
+    }
+
+    /**
+     * Unlocks and opens the next level from the Victory overlay (Levels 1-4).
+     * Does nothing beyond Level 5.
+     * @returns {boolean}
+     */
+    continueToNextLevel() {
+      const nextLevelId = this.activeLevel.id + 1;
+      if (nextLevelId > TileMemory.LEVELS.length) {
+        return false;
+      }
+
+      this.unlockUpTo(nextLevelId);
+      return this.selectLevel(nextLevelId);
     }
 
     /**
@@ -351,6 +502,8 @@
      * and runs its preview + countdown.
      */
     restartLevel() {
+      this._clearOutcomeTimer();
+      this._celebrationStartMs = null;
       if (this.previewController) {
         this.previewController.stop();
       }
@@ -384,7 +537,7 @@
     }
 
     /**
-     * Draws the current BoardGrid and player character onto the responsive 2D canvas.
+     * Draws the current BoardGrid, player character, and celebration particles.
      * @param {number} [timeMs]
      */
     render(timeMs = performance.now()) {
@@ -395,6 +548,9 @@
       const isActive =
         this.previewController &&
         this.previewController.phase === TileMemory.GAME_PHASES.ACTIVE;
+
+      const celebrationElapsedMs =
+        this._celebrationStartMs !== null ? Math.max(0, timeMs - this._celebrationStartMs) : null;
 
       this.renderer.render(
         {
@@ -411,6 +567,7 @@
           currentPos: isActive ? this.tileInteraction.currentPos : null,
           playerCharacter: this.playerCharacter,
           timeMs,
+          celebrationElapsedMs,
         }
       );
     }

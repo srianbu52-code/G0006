@@ -16,7 +16,8 @@
   }
 
   /**
-   * Manages Main Menu navigation, modals, HUD metrics, and 5-level selectors.
+   * Manages Main Menu navigation, modals, HUD metrics, level unlocking UI,
+   * and Game Over / Victory outcome overlays.
    */
   class HudManager {
     /**
@@ -26,7 +27,8 @@
      *   onLevelSelect: (levelId: number) => void,
      *   onStartGame: () => void,
      *   onReturnToMenu: () => void,
-     *   onRestartLevel?: () => void
+     *   onRestartLevel?: () => void,
+     *   onContinueNextLevel?: () => void
      * }} options
      */
     constructor(options) {
@@ -36,6 +38,9 @@
       this.onStartGame = options.onStartGame;
       this.onReturnToMenu = options.onReturnToMenu;
       this.onRestartLevel = options.onRestartLevel;
+      this.onContinueNextLevel = options.onContinueNextLevel;
+
+      this.highestUnlockedLevel = 1;
 
       this.elements = {
         mainMenu: document.getElementById("main-menu"),
@@ -62,6 +67,22 @@
         previewProgressFill: document.getElementById("preview-progress-fill"),
         countdownOverlay: document.getElementById("countdown-overlay"),
         countdownNumber: document.getElementById("countdown-number"),
+        gameOverOverlay: document.getElementById("gameover-overlay"),
+        gameOverMessage: document.getElementById("gameover-message"),
+        gameOverScore: document.getElementById("gameover-score"),
+        gameOverMoves: document.getElementById("gameover-moves"),
+        btnRetryLevel: document.getElementById("btn-retry-level"),
+        btnGameOverLevels: document.getElementById("btn-gameover-levels"),
+        victoryOverlay: document.getElementById("victory-overlay"),
+        victoryCard: document.getElementById("victory-card"),
+        victoryBadge: document.getElementById("victory-badge"),
+        victoryTitle: document.getElementById("victory-title"),
+        victoryMessage: document.getElementById("victory-message"),
+        victoryScore: document.getElementById("victory-score"),
+        victoryMoves: document.getElementById("victory-moves"),
+        btnVictoryContinue: document.getElementById("btn-victory-continue"),
+        btnVictoryReplay: document.getElementById("btn-victory-replay"),
+        btnVictoryMenu: document.getElementById("btn-victory-menu"),
         levelList: document.getElementById("level-list"),
         specGrid: document.getElementById("spec-grid"),
         specPairs: document.getElementById("spec-pairs"),
@@ -76,11 +97,14 @@
     /**
      * Builds the level selectors, binds UI events, and displays the initial level.
      * @param {object} initialLevel
+     * @param {number} [highestUnlockedLevel]
      */
-    init(initialLevel) {
+    init(initialLevel, highestUnlockedLevel = 1) {
+      this.highestUnlockedLevel = Math.max(1, highestUnlockedLevel);
       this._renderSidebarLevels();
       this._renderModalLevels();
       this._bindEvents();
+      this.updateUnlockedLevels(this.highestUnlockedLevel);
       this.updateActiveLevel(initialLevel);
       this.showMenuScreen();
     }
@@ -127,13 +151,16 @@
         button.appendChild(pill);
 
         button.addEventListener("click", () => {
+          if (level.id > this.highestUnlockedLevel) {
+            return;
+          }
           if (typeof this.onLevelSelect === "function") {
             this.onLevelSelect(level.id);
           }
         });
 
         container.appendChild(button);
-        this._sidebarButtons.set(level.id, button);
+        this._sidebarButtons.set(level.id, { button, pill, level });
       });
     }
 
@@ -177,12 +204,18 @@
         card.appendChild(meta);
 
         card.addEventListener("click", () => {
+          if (level.id > this.highestUnlockedLevel) {
+            return;
+          }
           if (typeof this.onLevelSelect === "function") {
             this.onLevelSelect(level.id);
           }
         });
 
         card.addEventListener("dblclick", () => {
+          if (level.id > this.highestUnlockedLevel) {
+            return;
+          }
           if (typeof this.onLevelSelect === "function") {
             this.onLevelSelect(level.id);
           }
@@ -193,12 +226,42 @@
         });
 
         container.appendChild(card);
-        this._modalCards.set(level.id, card);
+        this._modalCards.set(level.id, { card, pill, level });
       });
     }
 
     /**
-     * Wires Main Menu, modal, and Game Screen navigation buttons.
+     * Updates lock/unlock visual state across sidebar and modal level selectors.
+     * @param {number} highestUnlockedLevel
+     */
+    updateUnlockedLevels(highestUnlockedLevel) {
+      this.highestUnlockedLevel = Math.max(1, highestUnlockedLevel);
+
+      this._sidebarButtons.forEach(({ button, pill, level }, id) => {
+        const isLocked = id > this.highestUnlockedLevel;
+        button.disabled = isLocked;
+        button.classList.toggle("is-locked", isLocked);
+        button.setAttribute("aria-disabled", isLocked ? "true" : "false");
+        pill.className = isLocked
+          ? "difficulty-pill difficulty-locked"
+          : `difficulty-pill difficulty-${level.difficultyKey}`;
+        pill.textContent = isLocked ? "Locked" : level.difficulty;
+      });
+
+      this._modalCards.forEach(({ card, pill, level }, id) => {
+        const isLocked = id > this.highestUnlockedLevel;
+        card.disabled = isLocked;
+        card.classList.toggle("is-locked", isLocked);
+        card.setAttribute("aria-disabled", isLocked ? "true" : "false");
+        pill.className = isLocked
+          ? "difficulty-pill difficulty-locked"
+          : `difficulty-pill difficulty-${level.difficultyKey}`;
+        pill.textContent = isLocked ? "Locked" : level.difficulty;
+      });
+    }
+
+    /**
+     * Wires Main Menu, modal, Game Over, Victory, and Game Screen navigation buttons.
      */
     _bindEvents() {
       if (this.elements.btnPlay) {
@@ -246,6 +309,44 @@
         });
       }
 
+      if (this.elements.btnRetryLevel) {
+        this.elements.btnRetryLevel.addEventListener("click", () => {
+          if (typeof this.onRestartLevel === "function") {
+            this.onRestartLevel();
+          }
+        });
+      }
+
+      if (this.elements.btnGameOverLevels) {
+        this.elements.btnGameOverLevels.addEventListener("click", () => {
+          this.openModal(this.elements.modalLevels);
+        });
+      }
+
+      if (this.elements.btnVictoryContinue) {
+        this.elements.btnVictoryContinue.addEventListener("click", () => {
+          if (typeof this.onContinueNextLevel === "function") {
+            this.onContinueNextLevel();
+          }
+        });
+      }
+
+      if (this.elements.btnVictoryReplay) {
+        this.elements.btnVictoryReplay.addEventListener("click", () => {
+          if (typeof this.onRestartLevel === "function") {
+            this.onRestartLevel();
+          }
+        });
+      }
+
+      if (this.elements.btnVictoryMenu) {
+        this.elements.btnVictoryMenu.addEventListener("click", () => {
+          if (typeof this.onReturnToMenu === "function") {
+            this.onReturnToMenu();
+          }
+        });
+      }
+
       document.querySelectorAll("[data-close-modal]").forEach((btn) => {
         btn.addEventListener("click", () => {
           this.closeAllModals();
@@ -272,6 +373,7 @@
      * Shows the Main Menu and hides the Game Screen.
      */
     showMenuScreen() {
+      this.hideOutcomeOverlays();
       if (this.elements.mainMenu) {
         this.elements.mainMenu.classList.remove("is-hidden");
         this.elements.mainMenu.setAttribute("aria-hidden", "false");
@@ -320,12 +422,124 @@
     }
 
     /**
+     * Hides Game Over and Victory overlays and clears status pill mood classes.
+     */
+    hideOutcomeOverlays() {
+      if (this.elements.gameOverOverlay) {
+        this.elements.gameOverOverlay.classList.add("is-hidden");
+        this.elements.gameOverOverlay.setAttribute("aria-hidden", "true");
+      }
+      if (this.elements.victoryOverlay) {
+        this.elements.victoryOverlay.classList.add("is-hidden");
+        this.elements.victoryOverlay.setAttribute("aria-hidden", "true");
+      }
+      if (this.elements.boardStatusPill) {
+        this.elements.boardStatusPill.classList.remove("is-danger", "is-victory");
+      }
+    }
+
+    /**
+     * Displays the Game Over overlay when a trap tile is triggered.
+     * @param {{ score: number, moves: number }} stats
+     * @param {object} level
+     */
+    showGameOverOverlay(stats, level) {
+      this.hideOutcomeOverlays();
+
+      if (this.elements.gameOverScore) {
+        this.elements.gameOverScore.textContent = String(stats.score);
+      }
+      if (this.elements.gameOverMoves) {
+        this.elements.gameOverMoves.textContent = String(stats.moves);
+      }
+      if (this.elements.gameOverMessage) {
+        this.elements.gameOverMessage.textContent = `You stepped on a hidden trap in Level ${level.id} (${level.name}). Retry or pick another level!`;
+      }
+      if (this.elements.boardStatusPill) {
+        this.elements.boardStatusPill.classList.add("is-danger");
+      }
+      if (this.elements.gameOverOverlay) {
+        this.elements.gameOverOverlay.classList.remove("is-hidden");
+        this.elements.gameOverOverlay.setAttribute("aria-hidden", "false");
+      }
+    }
+
+    /**
+     * Displays either the Level Victory overlay (Levels 1-4) or the
+     * Final Completion screen (Level 5) when reaching the destination tile.
+     * @param {{ score: number, moves: number }} stats
+     * @param {object} level
+     * @param {boolean} isFinalLevel
+     */
+    showVictoryOverlay(stats, level, isFinalLevel) {
+      this.hideOutcomeOverlays();
+
+      if (this.elements.victoryScore) {
+        this.elements.victoryScore.textContent = String(stats.score);
+      }
+      if (this.elements.victoryMoves) {
+        this.elements.victoryMoves.textContent = String(stats.moves);
+      }
+
+      if (this.elements.victoryCard) {
+        this.elements.victoryCard.classList.toggle("is-final", isFinalLevel);
+      }
+
+      if (isFinalLevel) {
+        if (this.elements.victoryBadge) {
+          this.elements.victoryBadge.textContent = `All ${this.levels.length} Levels Complete`;
+        }
+        if (this.elements.victoryTitle) {
+          this.elements.victoryTitle.textContent = "Final Victory!";
+        }
+        if (this.elements.victoryMessage) {
+          this.elements.victoryMessage.textContent =
+            "Congratulations! You completed Level 5 (Grandmaster) and mastered every puzzle in Tile Memory.";
+        }
+        if (this.elements.btnVictoryContinue) {
+          this.elements.btnVictoryContinue.classList.add("is-hidden");
+        }
+        if (this.elements.btnVictoryMenu) {
+          this.elements.btnVictoryMenu.classList.remove("is-hidden");
+        }
+      } else {
+        const nextLevelId = level.id + 1;
+        if (this.elements.victoryBadge) {
+          this.elements.victoryBadge.textContent = `Level ${level.id} Complete`;
+        }
+        if (this.elements.victoryTitle) {
+          this.elements.victoryTitle.textContent = "Victory!";
+        }
+        if (this.elements.victoryMessage) {
+          this.elements.victoryMessage.textContent = `You followed the safe path through ${level.name} and unlocked Level ${nextLevelId}!`;
+        }
+        if (this.elements.btnVictoryContinue) {
+          this.elements.btnVictoryContinue.textContent = `Continue (Level ${nextLevelId})`;
+          this.elements.btnVictoryContinue.classList.remove("is-hidden");
+        }
+        if (this.elements.btnVictoryMenu) {
+          this.elements.btnVictoryMenu.classList.add("is-hidden");
+        }
+      }
+
+      if (this.elements.boardStatusPill) {
+        this.elements.boardStatusPill.classList.add("is-victory");
+      }
+      if (this.elements.victoryOverlay) {
+        this.elements.victoryOverlay.classList.remove("is-hidden");
+        this.elements.victoryOverlay.setAttribute("aria-hidden", "false");
+      }
+    }
+
+    /**
      * Syncs Main Menu Play subtitle, HUD, sidebar specs, and active level cards.
      * @param {object} level
      */
     updateActiveLevel(level) {
       const { totalTiles, safeCount, trapCount } = this.getLevelMetrics(level);
       const totalLevels = this.levels.length;
+
+      this.hideOutcomeOverlays();
 
       if (this.elements.menuPlaySub) {
         this.elements.menuPlaySub.textContent = `Level ${level.id} • ${level.name} (${level.rows} × ${level.cols})`;
@@ -371,13 +585,13 @@
         this.elements.specTime.textContent = `${level.timeLimitSec}s`;
       }
 
-      this._sidebarButtons.forEach((btn, id) => {
+      this._sidebarButtons.forEach(({ button }, id) => {
         const isActive = id === level.id;
-        btn.classList.toggle("is-active", isActive);
-        btn.setAttribute("aria-checked", isActive ? "true" : "false");
+        button.classList.toggle("is-active", isActive);
+        button.setAttribute("aria-checked", isActive ? "true" : "false");
       });
 
-      this._modalCards.forEach((card, id) => {
+      this._modalCards.forEach(({ card }, id) => {
         card.classList.toggle("is-active", id === level.id);
       });
     }
@@ -414,7 +628,10 @@
         this.elements.previewProgressTrack.classList.toggle("is-hidden", !isPreview);
       }
       if (isPreview && this.elements.previewProgressFill) {
-        const ratio = previewTotalMs > 0 ? Math.max(0, Math.min(1, previewRemainingMs / previewTotalMs)) : 0;
+        const ratio =
+          previewTotalMs > 0
+            ? Math.max(0, Math.min(1, previewRemainingMs / previewTotalMs))
+            : 0;
         this.elements.previewProgressFill.style.transform = `scaleX(${ratio})`;
       }
 
@@ -449,14 +666,18 @@
 
       if (result.accepted) {
         if (result.outcome === "safe") {
-          this.elements.boardStatusText.textContent = "Safe tile! Select an adjacent tile toward GOAL";
+          this.elements.boardStatusText.textContent =
+            "Safe tile! Keep moving toward GOAL";
         } else if (result.outcome === "goal") {
-          this.elements.boardStatusText.textContent = "Destination reached! Safe path completed";
+          this.elements.boardStatusText.textContent =
+            "Destination reached! Level complete!";
         } else if (result.outcome === "trap") {
-          this.elements.boardStatusText.textContent = "Trap triggered! Press Restart to try again";
+          this.elements.boardStatusText.textContent =
+            "Danger! Trap triggered — Game Over";
         }
       } else if (result.reason === "not-adjacent") {
-        this.elements.boardStatusText.textContent = "Move 1 tile up, down, left, or right (no diagonals or skipping)";
+        this.elements.boardStatusText.textContent =
+          "Move 1 tile up, down, left, or right (no diagonals or skipping)";
       }
     }
   }

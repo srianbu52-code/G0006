@@ -172,6 +172,39 @@
             </div>
           </div>
 
+          <!-- Victory / Final Completion Overlay -->
+          <div class="victory-overlay is-hidden" id="victory-overlay" role="dialog" aria-modal="true" aria-labelledby="victory-title" aria-hidden="true">
+            <div class="victory-card" id="victory-card">
+              <div class="victory-emblem" aria-hidden="true">★</div>
+              <span class="victory-badge" id="victory-badge">Level 1 Complete</span>
+              <h3 class="victory-title" id="victory-title">Victory!</h3>
+              <p class="victory-message" id="victory-message">
+                You safely navigated the path and reached the destination!
+              </p>
+              <div class="victory-stats">
+                <div>
+                  <span>Score</span>
+                  <strong id="victory-score">0</strong>
+                </div>
+                <div>
+                  <span>Moves</span>
+                  <strong id="victory-moves">0</strong>
+                </div>
+              </div>
+              <div class="victory-actions">
+                <button type="button" class="btn btn-success" id="btn-victory-continue">
+                  Continue
+                </button>
+                <button type="button" class="btn btn-secondary" id="btn-victory-replay">
+                  Replay
+                </button>
+                <button type="button" class="btn btn-secondary is-hidden" id="btn-victory-menu">
+                  Main Menu
+                </button>
+              </div>
+            </div>
+          </div>
+
           <!-- Status & Preview Progress Pill -->
           <div class="board-status-pill" id="board-status-pill">
             <span id="board-status-text">Level 1 (Warm Up) • Ready</span>
