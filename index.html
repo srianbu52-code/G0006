@@ -143,6 +143,35 @@
             </div>
           </div>
 
+          <!-- Game Over Overlay (Trap Triggered) -->
+          <div class="gameover-overlay is-hidden" id="gameover-overlay" role="alertdialog" aria-modal="true" aria-labelledby="gameover-title" aria-hidden="true">
+            <div class="gameover-card">
+              <span class="gameover-badge">Danger • Trap Triggered</span>
+              <h3 class="gameover-title" id="gameover-title">Game Over</h3>
+              <p class="gameover-message" id="gameover-message">
+                You stepped on a hidden trap. Watch the route carefully and try again!
+              </p>
+              <div class="gameover-stats">
+                <div>
+                  <span>Score</span>
+                  <strong id="gameover-score">0</strong>
+                </div>
+                <div>
+                  <span>Moves</span>
+                  <strong id="gameover-moves">0</strong>
+                </div>
+              </div>
+              <div class="gameover-actions">
+                <button type="button" class="btn btn-danger" id="btn-retry-level">
+                  Retry Level
+                </button>
+                <button type="button" class="btn btn-secondary" id="btn-gameover-levels">
+                  Level Selection
+                </button>
+              </div>
+            </div>
+          </div>
+
           <!-- Status & Preview Progress Pill -->
           <div class="board-status-pill" id="board-status-pill">
             <span id="board-status-text">Level 1 (Warm Up) • Ready</span>

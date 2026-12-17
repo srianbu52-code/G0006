@@ -642,6 +642,118 @@ body {
   color: var(--text-secondary);
 }
 
+/* Status Pill Warning Variant */
+.board-status-pill.is-danger {
+  color: #fecdd3;
+  background: rgba(136, 19, 55, 0.9);
+  border-color: rgba(251, 113, 133, 0.65);
+}
+
+/* Game Over Overlay */
+.gameover-overlay {
+  position: absolute;
+  inset: 0;
+  padding: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(24, 6, 14, 0.64);
+  backdrop-filter: blur(5px);
+  z-index: 8;
+}
+
+.gameover-card {
+  width: 100%;
+  max-width: 360px;
+  padding: 22px 22px 20px;
+  border-radius: 22px;
+  background: linear-gradient(165deg, rgba(35, 16, 28, 0.96), rgba(15, 11, 22, 0.97));
+  border: 1px solid rgba(251, 113, 133, 0.52);
+  box-shadow:
+    0 24px 54px -12px rgba(0, 0, 0, 0.85),
+    0 0 36px rgba(244, 63, 94, 0.25);
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+.gameover-badge {
+  padding: 4px 12px;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: #fecdd3;
+  background: rgba(244, 63, 94, 0.2);
+  border: 1px solid rgba(251, 113, 133, 0.5);
+}
+
+.gameover-title {
+  font-size: 1.65rem;
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  color: #fff1f2;
+}
+
+.gameover-message {
+  font-size: 0.86rem;
+  line-height: 1.48;
+  color: #cbd5e1;
+}
+
+.gameover-stats {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+  margin-top: 2px;
+}
+
+.gameover-stats div {
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: rgba(15, 23, 42, 0.65);
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.gameover-stats span {
+  font-size: 0.68rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+}
+
+.gameover-stats strong {
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.gameover-actions {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 4px;
+}
+
+.btn-danger {
+  background: linear-gradient(135deg, #f43f5e, #e11d48);
+  color: #ffffff;
+  box-shadow: 0 10px 24px -6px rgba(244, 63, 94, 0.65);
+}
+
+.btn-danger:hover {
+  background: linear-gradient(135deg, #fb7185, #f43f5e);
+  transform: translateY(-1px);
+}
+
 /* Buttons */
 .btn {
   appearance: none;
