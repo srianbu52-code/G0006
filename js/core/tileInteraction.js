@@ -39,15 +39,27 @@
     }
 
     /**
-     * Activates player tile selection once preview and countdown complete.
+     * Activates player tile selection once preview and countdown complete,
+     * anchoring the player character on the starting tile.
+     * @param {object} [boardGrid]
      */
-    beginAttempt() {
+    beginAttempt(boardGrid) {
+      const { TILE_STATES } = TileMemory;
       this.moves = 0;
       this.score = 0;
       this.currentPos = null;
       this.visitedSafeIds.clear();
       this._lastClickAt = -Infinity;
       this.status = ATTEMPT_STATUS.PLAYING;
+
+      if (boardGrid) {
+        const startTile = boardGrid.getTile(boardGrid.start.row, boardGrid.start.col);
+        if (startTile) {
+          startTile.state = TILE_STATES.VISITED;
+          this.visitedSafeIds.add(startTile.id);
+          this.currentPos = { row: startTile.row, col: startTile.col };
+        }
+      }
     }
 
     /**

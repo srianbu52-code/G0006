@@ -5,7 +5,7 @@
 
   /**
    * Application shell controller managing screens, board generation,
-   * memory preview/countdown flow, tile-click interaction, and rendering.
+   * memory preview/countdown flow, tile-click interaction, character animation, and rendering.
    */
   class TileMemoryApp {
     constructor() {
@@ -13,8 +13,12 @@
       this.tileGenerator = new TileMemory.TileGenerator();
       this.boardGrid = this._createPopulatedBoard(this.activeLevel);
       this.tileInteraction = new TileMemory.TileInteraction();
+      this.playerCharacter = new TileMemory.PlayerCharacter();
+      this.playerCharacter.placeAt(this.boardGrid.start.row, this.boardGrid.start.col);
+
       this.currentScreen = "menu";
       this.hoveredTileId = null;
+      this._animRafId = null;
       this.canvasManager = null;
       this.renderer = null;
       this.hudManager = null;
@@ -130,6 +134,9 @@
       );
 
       if (result.accepted) {
+        if (result.outcome === "safe" || result.outcome === "goal") {
+          this.playerCharacter.moveTo(result.tile.row, result.tile.col);
+        }
         this._updateHoverCursor(canvas, tile);
         this.render();
       }
@@ -182,23 +189,54 @@
     }
 
     /**
-     * Transitions from the Main Menu to the Game Screen, sizes the canvas,
-     * and starts the safe-path memory preview + 3, 2, 1 countdown.
+     * Starts the 60fps animation loop for character idle bobbing and tile movement.
+     */
+    _startRenderLoop() {
+      if (this._animRafId !== null) {
+        return;
+      }
+      const tick = (nowMs) => {
+        if (this.currentScreen !== "game") {
+          this._animRafId = null;
+          return;
+        }
+        this.playerCharacter.update(nowMs);
+        this.render(nowMs);
+        this._animRafId = global.requestAnimationFrame(tick);
+      };
+      this._animRafId = global.requestAnimationFrame(tick);
+    }
+
+    /**
+     * Stops the animation loop when leaving the Game Screen.
+     */
+    _stopRenderLoop() {
+      if (this._animRafId !== null) {
+        global.cancelAnimationFrame(this._animRafId);
+        this._animRafId = null;
+      }
+    }
+
+    /**
+     * Transitions from the Main Menu to the Game Screen, places character at start,
+     * sizes the canvas, and starts the memory preview + 3, 2, 1 countdown.
      */
     openGameScreen() {
       this.currentScreen = "game";
       this.tileInteraction.reset();
       this.hoveredTileId = null;
+      this.playerCharacter.placeAt(this.boardGrid.start.row, this.boardGrid.start.col);
       this.hudManager.updateActiveLevel(this.activeLevel);
       this.hudManager.showGameScreen();
 
       // Re-measure canvas once the Game Screen container becomes visible,
-      // then start the preview for the prepared BoardGrid without altering its path.
+      // then start the preview and character animation loop.
       global.requestAnimationFrame(() => {
         if (this.canvasManager) {
           this.canvasManager.resize();
         }
         this.previewController.start(this.boardGrid);
+        this._startRenderLoop();
       });
     }
 
@@ -209,6 +247,7 @@
       this.currentScreen = "menu";
       this.hoveredTileId = null;
       this.tileInteraction.reset();
+      this._stopRenderLoop();
       if (this.previewController) {
         this.previewController.stop();
       }
@@ -217,7 +256,7 @@
 
     /**
      * Switches the active level configuration, generates a valid board,
-     * and runs the preview + countdown if currently on the Game Screen.
+     * places the character at the starting tile, and runs preview if on Game Screen.
      * @param {number} levelId
      */
     selectLevel(levelId) {
@@ -228,6 +267,7 @@
       this.tileInteraction.reset();
       this.activeLevel = TileMemory.getLevelById(levelId);
       this.boardGrid = this._createPopulatedBoard(this.activeLevel);
+      this.playerCharacter.placeAt(this.boardGrid.start.row, this.boardGrid.start.col);
       this.hudManager.updateActiveLevel(this.activeLevel);
 
       if (this.currentScreen === "game") {
@@ -236,7 +276,8 @@
     }
 
     /**
-     * Generates a fresh board for the current level and runs its preview + countdown.
+     * Generates a fresh board for the current level, resets the character to start,
+     * and runs its preview + countdown.
      */
     restartLevel() {
       if (this.previewController) {
@@ -245,6 +286,7 @@
       this.hoveredTileId = null;
       this.tileInteraction.reset();
       this.boardGrid = this._createPopulatedBoard(this.activeLevel);
+      this.playerCharacter.placeAt(this.boardGrid.start.row, this.boardGrid.start.col);
       this.hudManager.updateActiveLevel(this.activeLevel);
 
       if (this.currentScreen === "game") {
@@ -258,7 +300,8 @@
      */
     _handlePhaseChange(snapshot) {
       if (snapshot.phase === TileMemory.GAME_PHASES.ACTIVE) {
-        this.tileInteraction.beginAttempt();
+        this.tileInteraction.beginAttempt(this.boardGrid);
+        this.playerCharacter.placeAt(this.boardGrid.start.row, this.boardGrid.start.col);
       }
 
       if (this.hudManager) {
@@ -270,9 +313,10 @@
     }
 
     /**
-     * Draws the current BoardGrid onto the responsive 2D canvas.
+     * Draws the current BoardGrid and player character onto the responsive 2D canvas.
+     * @param {number} [timeMs]
      */
-    render() {
+    render(timeMs = performance.now()) {
       if (!this.renderer || !this.canvasManager || !this.boardGrid) return;
       const isPreview =
         this.previewController &&
@@ -294,6 +338,8 @@
             : null,
           hoveredTileId: isActive ? this.hoveredTileId : null,
           currentPos: isActive ? this.tileInteraction.currentPos : null,
+          playerCharacter: this.playerCharacter,
+          timeMs,
         }
       );
     }

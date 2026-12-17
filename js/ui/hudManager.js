@@ -425,7 +425,7 @@
         } else if (isCountdown) {
           this.elements.boardStatusText.textContent = `Path Hidden • Starting in ${countdownValue}...`;
         } else if (phase === GAME_PHASES.ACTIVE) {
-          this.elements.boardStatusText.textContent = `Click the green START tile to begin your route`;
+          this.elements.boardStatusText.textContent = `Step onto an adjacent tile toward GOAL`;
         } else {
           this.elements.boardStatusText.textContent = `Level ${level.id} (${level.name}) • Ready`;
         }

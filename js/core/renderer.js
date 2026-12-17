@@ -51,7 +51,9 @@
      *   showSafePathTrace?: boolean,
      *   validTileIds?: Set<string>,
      *   hoveredTileId?: string|null,
-     *   currentPos?: { row: number, col: number }|null
+     *   currentPos?: { row: number, col: number }|null,
+     *   playerCharacter?: object|null,
+     *   timeMs?: number
      * }} [renderOptions]
      */
     render(viewport, boardGrid, renderOptions = {}) {
@@ -75,6 +77,10 @@
 
       if (renderOptions.showSafePathTrace) {
         this._drawSafePathTrace(layout, boardGrid);
+      }
+
+      if (renderOptions.playerCharacter) {
+        renderOptions.playerCharacter.draw(ctx, layout, renderOptions.timeMs);
       }
     }
 
@@ -668,22 +674,16 @@
         ctx.stroke();
       } else if (isRevealedOrActive && tile.type === TILE_TYPES.SAFE) {
         if (tile.state === TILE_STATES.VISITED) {
-          // Crisp checkmark for stepped safe tiles
-          ctx.strokeStyle = "#ecfdf5";
-          ctx.lineWidth = Math.max(2.2, size * 0.065);
-          ctx.lineCap = "round";
-          ctx.lineJoin = "round";
-          ctx.beginPath();
-          ctx.moveTo(cx - emblemR * 0.9, cy + emblemR * 0.05);
-          ctx.lineTo(cx - emblemR * 0.2, cy + emblemR * 0.75);
-          ctx.lineTo(cx + emblemR * 1.0, cy - emblemR * 0.7);
-          ctx.stroke();
-
-          if (flags.isCurrent) {
+          if (!flags.isCurrent) {
+            // Crisp checkmark on previously traversed safe tiles
+            ctx.strokeStyle = "#ecfdf5";
+            ctx.lineWidth = Math.max(2.2, size * 0.065);
+            ctx.lineCap = "round";
+            ctx.lineJoin = "round";
             ctx.beginPath();
-            ctx.arc(cx, cy, Math.max(10, size * 0.28), 0, Math.PI * 2);
-            ctx.lineWidth = 1.75;
-            ctx.strokeStyle = "rgba(236, 253, 245, 0.8)";
+            ctx.moveTo(cx - emblemR * 0.9, cy + emblemR * 0.05);
+            ctx.lineTo(cx - emblemR * 0.2, cy + emblemR * 0.75);
+            ctx.lineTo(cx + emblemR * 1.0, cy - emblemR * 0.7);
             ctx.stroke();
           }
         } else {
