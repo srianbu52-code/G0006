@@ -22,10 +22,11 @@
     /**
      * @param {{
      *   levels: readonly object[],
-     *   getLevelMetrics: (level: object) => { totalTiles: number, totalPairs: number },
+     *   getLevelMetrics: (level: object) => { totalTiles: number, safeCount: number, trapCount: number },
      *   onLevelSelect: (levelId: number) => void,
      *   onStartGame: () => void,
-     *   onReturnToMenu: () => void
+     *   onReturnToMenu: () => void,
+     *   onRestartLevel?: () => void
      * }} options
      */
     constructor(options) {
@@ -34,6 +35,7 @@
       this.onLevelSelect = options.onLevelSelect;
       this.onStartGame = options.onStartGame;
       this.onReturnToMenu = options.onReturnToMenu;
+      this.onRestartLevel = options.onRestartLevel;
 
       this.elements = {
         mainMenu: document.getElementById("main-menu"),
@@ -42,6 +44,7 @@
         btnLevelSelect: document.getElementById("btn-level-select"),
         btnHowToPlay: document.getElementById("btn-how-to-play"),
         btnBackMenu: document.getElementById("btn-back-menu"),
+        btnRestartLevel: document.getElementById("btn-restart-level"),
         btnPlaySelected: document.getElementById("btn-play-selected"),
         menuPlaySub: document.getElementById("menu-play-sub"),
         modalLevels: document.getElementById("modal-levels"),
@@ -54,6 +57,11 @@
         hudMoves: document.getElementById("hud-moves"),
         hudTime: document.getElementById("hud-time"),
         boardStatusPill: document.getElementById("board-status-pill"),
+        boardStatusText: document.getElementById("board-status-text"),
+        previewProgressTrack: document.getElementById("preview-progress-track"),
+        previewProgressFill: document.getElementById("preview-progress-fill"),
+        countdownOverlay: document.getElementById("countdown-overlay"),
+        countdownNumber: document.getElementById("countdown-number"),
         levelList: document.getElementById("level-list"),
         specGrid: document.getElementById("spec-grid"),
         specPairs: document.getElementById("spec-pairs"),
@@ -230,6 +238,14 @@
         });
       }
 
+      if (this.elements.btnRestartLevel) {
+        this.elements.btnRestartLevel.addEventListener("click", () => {
+          if (typeof this.onRestartLevel === "function") {
+            this.onRestartLevel();
+          }
+        });
+      }
+
       document.querySelectorAll("[data-close-modal]").forEach((btn) => {
         btn.addEventListener("click", () => {
           this.closeAllModals();
@@ -338,8 +354,8 @@
         this.elements.hudTime.textContent = formatTime(level.timeLimitSec);
       }
 
-      if (this.elements.boardStatusPill) {
-        this.elements.boardStatusPill.textContent = `Level ${level.id} (${level.name}) • Hidden safe path & traps prepared`;
+      if (this.elements.boardStatusText) {
+        this.elements.boardStatusText.textContent = `Level ${level.id} (${level.name}) • Ready`;
       }
 
       if (this.elements.specGrid) {
@@ -364,6 +380,56 @@
       this._modalCards.forEach((card, id) => {
         card.classList.toggle("is-active", id === level.id);
       });
+    }
+
+    /**
+     * Updates the preview progress bar, countdown overlay, and status pill
+     * based on the active PreviewController phase snapshot.
+     * @param {{
+     *   phase: string,
+     *   countdownValue: number|null,
+     *   previewRemainingMs: number,
+     *   previewTotalMs: number
+     * }} snapshot
+     * @param {object} level
+     */
+    updatePhaseState(snapshot, level) {
+      const { GAME_PHASES } = TileMemory;
+      const { phase, countdownValue, previewRemainingMs, previewTotalMs } = snapshot;
+
+      const isCountdown = phase === GAME_PHASES.COUNTDOWN && countdownValue !== null;
+      if (this.elements.countdownOverlay) {
+        this.elements.countdownOverlay.classList.toggle("is-hidden", !isCountdown);
+        this.elements.countdownOverlay.setAttribute(
+          "aria-hidden",
+          isCountdown ? "false" : "true"
+        );
+      }
+      if (isCountdown && this.elements.countdownNumber) {
+        this.elements.countdownNumber.textContent = String(countdownValue);
+      }
+
+      const isPreview = phase === GAME_PHASES.PREVIEW;
+      if (this.elements.previewProgressTrack) {
+        this.elements.previewProgressTrack.classList.toggle("is-hidden", !isPreview);
+      }
+      if (isPreview && this.elements.previewProgressFill) {
+        const ratio = previewTotalMs > 0 ? Math.max(0, Math.min(1, previewRemainingMs / previewTotalMs)) : 0;
+        this.elements.previewProgressFill.style.transform = `scaleX(${ratio})`;
+      }
+
+      if (this.elements.boardStatusText) {
+        if (isPreview) {
+          const secs = (previewRemainingMs / 1000).toFixed(1);
+          this.elements.boardStatusText.textContent = `Memorize the Safe Path • ${secs}s`;
+        } else if (isCountdown) {
+          this.elements.boardStatusText.textContent = `Path Hidden • Starting in ${countdownValue}...`;
+        } else if (phase === GAME_PHASES.ACTIVE) {
+          this.elements.boardStatusText.textContent = `Level ${level.id}: Recall the route from START to GOAL`;
+        } else {
+          this.elements.boardStatusText.textContent = `Level ${level.id} (${level.name}) • Ready`;
+        }
+      }
     }
   }
 

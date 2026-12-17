@@ -4,7 +4,8 @@
   const TileMemory = (global.TileMemory = global.TileMemory || {});
 
   /**
-   * Application shell controller managing screens, board generation, canvas sizing, and level UI.
+   * Application shell controller managing screens, board generation,
+   * memory preview/countdown flow, canvas sizing, and level UI.
    */
   class TileMemoryApp {
     constructor() {
@@ -15,6 +16,7 @@
       this.canvasManager = null;
       this.renderer = null;
       this.hudManager = null;
+      this.previewController = null;
     }
 
     /**
@@ -29,7 +31,7 @@
     }
 
     /**
-     * Initializes DOM references, canvas observer, renderer, and HUD controls.
+     * Initializes DOM references, canvas observer, renderer, preview flow, and HUD controls.
      */
     init() {
       const canvas = document.getElementById("game-canvas");
@@ -47,6 +49,11 @@
         onLevelSelect: (levelId) => this.selectLevel(levelId),
         onStartGame: () => this.openGameScreen(),
         onReturnToMenu: () => this.openMenuScreen(),
+        onRestartLevel: () => this.restartLevel(),
+      });
+
+      this.previewController = new TileMemory.PreviewController({
+        onStateChange: (snapshot) => this._handlePhaseChange(snapshot),
       });
 
       this.hudManager.init(this.activeLevel);
@@ -54,37 +61,75 @@
     }
 
     /**
-     * Transitions from the Main Menu to the Game Screen and sizes the canvas.
+     * Transitions from the Main Menu to the Game Screen, sizes the canvas,
+     * and starts the safe-path memory preview + 3, 2, 1 countdown.
      */
     openGameScreen() {
       this.currentScreen = "game";
       this.hudManager.showGameScreen();
 
-      // Re-measure canvas once the Game Screen container becomes visible.
+      // Re-measure canvas once the Game Screen container becomes visible,
+      // then start the preview for the prepared BoardGrid without altering its path.
       global.requestAnimationFrame(() => {
         if (this.canvasManager) {
           this.canvasManager.resize();
-          this.render();
         }
+        this.previewController.start(this.boardGrid);
       });
     }
 
     /**
-     * Returns from the Game Screen back to the Main Menu.
+     * Returns from the Game Screen back to the Main Menu and stops pending timers.
      */
     openMenuScreen() {
       this.currentScreen = "menu";
+      if (this.previewController) {
+        this.previewController.stop();
+      }
       this.hudManager.showMenuScreen();
     }
 
     /**
-     * Switches the active level configuration, generates a valid board, and updates UI + canvas.
+     * Switches the active level configuration, generates a valid board,
+     * and runs the preview + countdown if currently on the Game Screen.
      * @param {number} levelId
      */
     selectLevel(levelId) {
+      if (this.previewController) {
+        this.previewController.stop();
+      }
       this.activeLevel = TileMemory.getLevelById(levelId);
       this.boardGrid = this._createPopulatedBoard(this.activeLevel);
       this.hudManager.updateActiveLevel(this.activeLevel);
+
+      if (this.currentScreen === "game") {
+        this.previewController.start(this.boardGrid);
+      }
+    }
+
+    /**
+     * Generates a fresh board for the current level and runs its preview + countdown.
+     */
+    restartLevel() {
+      if (this.previewController) {
+        this.previewController.stop();
+      }
+      this.boardGrid = this._createPopulatedBoard(this.activeLevel);
+      this.hudManager.updateActiveLevel(this.activeLevel);
+
+      if (this.currentScreen === "game") {
+        this.previewController.start(this.boardGrid);
+      }
+    }
+
+    /**
+     * Handles phase transitions from PreviewController and refreshes UI + canvas.
+     * @param {object} snapshot
+     */
+    _handlePhaseChange(snapshot) {
+      if (this.hudManager) {
+        this.hudManager.updatePhaseState(snapshot, this.activeLevel);
+      }
       if (this.currentScreen === "game") {
         this.render();
       }
@@ -95,12 +140,17 @@
      */
     render() {
       if (!this.renderer || !this.canvasManager || !this.boardGrid) return;
+      const showSafePathTrace =
+        this.previewController &&
+        this.previewController.phase === TileMemory.GAME_PHASES.PREVIEW;
+
       this.renderer.render(
         {
           width: this.canvasManager.width,
           height: this.canvasManager.height,
         },
-        this.boardGrid
+        this.boardGrid,
+        { showSafePathTrace }
       );
     }
   }

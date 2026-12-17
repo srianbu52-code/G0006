@@ -557,18 +557,89 @@ body {
 .board-status-pill {
   position: absolute;
   left: 50%;
-  bottom: 14px;
+  bottom: 12px;
   transform: translateX(-50%);
-  padding: 6px 14px;
+  padding: 7px 14px;
   border-radius: 999px;
   font-size: 0.76rem;
-  font-weight: 500;
-  color: var(--text-secondary);
-  background: rgba(15, 23, 42, 0.82);
-  border: 1px solid rgba(148, 163, 184, 0.2);
+  font-weight: 600;
+  color: var(--text-primary);
+  background: rgba(15, 23, 42, 0.88);
+  border: 1px solid rgba(148, 163, 184, 0.24);
   backdrop-filter: blur(8px);
   pointer-events: none;
   white-space: nowrap;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.preview-progress-track {
+  width: 74px;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.22);
+  overflow: hidden;
+}
+
+.preview-progress-fill {
+  width: 100%;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #34d399, #22d3ee);
+  transform-origin: left center;
+}
+
+/* 3-2-1 Countdown Overlay */
+.countdown-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(7, 11, 20, 0.42);
+  backdrop-filter: blur(3px);
+  pointer-events: none;
+  z-index: 5;
+}
+
+.countdown-card {
+  min-width: 170px;
+  padding: 18px 26px;
+  border-radius: 22px;
+  background: rgba(15, 23, 42, 0.92);
+  border: 1px solid rgba(99, 102, 241, 0.48);
+  box-shadow:
+    0 20px 44px -12px rgba(0, 0, 0, 0.78),
+    0 0 28px rgba(34, 211, 238, 0.22);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 4px;
+}
+
+.countdown-kicker {
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--accent-cyan);
+}
+
+.countdown-number {
+  font-size: clamp(2.6rem, 6vw, 3.6rem);
+  font-weight: 800;
+  line-height: 1.05;
+  background: linear-gradient(135deg, #ffffff 10%, #a5f3fc 60%, #818cf8 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.countdown-sub {
+  font-size: 0.78rem;
+  color: var(--text-secondary);
 }
 
 /* Buttons */

@@ -47,8 +47,9 @@
      * Draws a complete frame for the viewport size and active BoardGrid.
      * @param {{ width: number, height: number }} viewport
      * @param {object} boardGrid
+     * @param {{ showSafePathTrace?: boolean }} [renderOptions]
      */
-    render(viewport, boardGrid) {
+    render(viewport, boardGrid, renderOptions = {}) {
       const { width, height } = viewport;
       if (width <= 0 || height <= 0 || !boardGrid) {
         return;
@@ -66,6 +67,10 @@
       this._drawBoardFrame(layout);
       this._drawAnchorsAndConnectors(layout, boardGrid);
       this._drawTiles(layout, boardGrid);
+
+      if (renderOptions.showSafePathTrace) {
+        this._drawSafePathTrace(layout, boardGrid);
+      }
     }
 
     /**
@@ -445,6 +450,62 @@
         const y = gridY + tile.row * (tileSize + gap);
         this._drawFloorTile(x, y, tileSize, radius, tile);
       });
+    }
+
+    /**
+     * Draws a glowing route overlay along the guaranteed safe path during Preview.
+     * @param {object} layout
+     * @param {object} boardGrid
+     */
+    _drawSafePathTrace(layout, boardGrid) {
+      const path = boardGrid.getSafePath();
+      if (!path || path.length === 0) return;
+
+      const ctx = this.ctx;
+      const { tileSize, gap, gridX, gridY } = layout;
+
+      const points = path.map((step) => ({
+        x: gridX + step.col * (tileSize + gap) + tileSize / 2,
+        y: gridY + step.row * (tileSize + gap) + tileSize / 2,
+      }));
+
+      ctx.save();
+      ctx.lineJoin = "round";
+      ctx.lineCap = "round";
+
+      // Soft outer glow stroke
+      ctx.beginPath();
+      ctx.moveTo(points[0].x, points[0].y);
+      for (let i = 1; i < points.length; i += 1) {
+        ctx.lineTo(points[i].x, points[i].y);
+      }
+      ctx.lineWidth = Math.max(6, Math.round(tileSize * 0.14));
+      ctx.strokeStyle = "rgba(52, 211, 153, 0.28)";
+      ctx.stroke();
+
+      // Crisp inner path line
+      ctx.beginPath();
+      ctx.moveTo(points[0].x, points[0].y);
+      for (let i = 1; i < points.length; i += 1) {
+        ctx.lineTo(points[i].x, points[i].y);
+      }
+      ctx.lineWidth = Math.max(3, Math.round(tileSize * 0.065));
+      ctx.strokeStyle = "#6ee7b7";
+      ctx.stroke();
+
+      // Node markers on each step of the memorized path
+      const dotR = Math.max(4, Math.min(9, tileSize * 0.13));
+      points.forEach((pt, idx) => {
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, dotR, 0, Math.PI * 2);
+        ctx.fillStyle = idx === points.length - 1 ? "#fbbf24" : "#a7f3d0";
+        ctx.fill();
+        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = "#064e3b";
+        ctx.stroke();
+      });
+
+      ctx.restore();
     }
 
     /**

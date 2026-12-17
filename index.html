@@ -83,6 +83,10 @@
           <span aria-hidden="true">←</span>
           <span>Menu</span>
         </button>
+        <button type="button" class="btn btn-back" id="btn-restart-level" title="Generate New Board &amp; Preview">
+          <span aria-hidden="true">↻</span>
+          <span>Restart</span>
+        </button>
         <div class="brand">
           <div class="brand-icon" aria-hidden="true">
             <span></span><span></span>
@@ -129,8 +133,22 @@
       <section class="canvas-stage" aria-label="Game Canvas Area">
         <div class="canvas-wrapper" id="canvas-wrapper">
           <canvas id="game-canvas" aria-label="Tile Memory game board"></canvas>
+
+          <!-- 3, 2, 1 Countdown Overlay -->
+          <div class="countdown-overlay is-hidden" id="countdown-overlay" aria-live="assertive" aria-hidden="true">
+            <div class="countdown-card">
+              <span class="countdown-kicker">Get Ready</span>
+              <strong class="countdown-number" id="countdown-number">3</strong>
+              <span class="countdown-sub">Recall the safe route</span>
+            </div>
+          </div>
+
+          <!-- Status & Preview Progress Pill -->
           <div class="board-status-pill" id="board-status-pill">
-            Level 1 Ready — Gameplay coming next
+            <span id="board-status-text">Level 1 (Warm Up) • Ready</span>
+            <div class="preview-progress-track is-hidden" id="preview-progress-track">
+              <div class="preview-progress-fill" id="preview-progress-fill"></div>
+            </div>
           </div>
         </div>
       </section>
@@ -240,6 +258,7 @@
   <script defer src="js/core/canvasManager.js"></script>
   <script defer src="js/core/boardGrid.js"></script>
   <script defer src="js/core/tileGenerator.js"></script>
+  <script defer src="js/core/previewController.js"></script>
   <script defer src="js/core/renderer.js"></script>
   <script defer src="js/ui/hudManager.js"></script>
   <script defer src="js/main.js"></script>
