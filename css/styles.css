@@ -389,6 +389,11 @@ body {
   box-shadow: 0 0 10px var(--accent-emerald);
 }
 
+.status-dot.is-complete {
+  background: var(--accent-amber);
+  box-shadow: 0 0 12px var(--accent-amber);
+}
+
 /* ================================
    Game Screen Shell
    ================================ */
@@ -907,6 +912,106 @@ body {
   color: var(--text-muted);
   background: rgba(100, 116, 139, 0.16);
   border-color: rgba(100, 116, 139, 0.3);
+}
+
+.level-item.is-completed,
+.modal-level-card.is-completed {
+  border-color: rgba(52, 211, 153, 0.38);
+}
+
+.level-item.is-completed.is-active,
+.modal-level-card.is-completed.is-active {
+  border-color: var(--accent-emerald);
+  background: rgba(16, 185, 129, 0.16);
+  box-shadow: inset 0 0 0 1px rgba(52, 211, 153, 0.35);
+}
+
+.modal-level-badges {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.level-state-badge {
+  font-size: 0.68rem;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: 999px;
+  letter-spacing: 0.03em;
+  border: 1px solid transparent;
+  white-space: nowrap;
+}
+
+.level-state-badge.is-completed {
+  color: #a7f3d0;
+  background: rgba(16, 185, 129, 0.18);
+  border-color: rgba(52, 211, 153, 0.45);
+}
+
+.level-state-badge.is-unlocked {
+  color: #bae6fd;
+  background: rgba(56, 189, 248, 0.14);
+  border-color: rgba(56, 189, 248, 0.36);
+}
+
+.level-state-badge.is-locked {
+  color: var(--text-muted);
+  background: rgba(100, 116, 139, 0.15);
+  border-color: rgba(100, 116, 139, 0.28);
+}
+
+.modal-title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.modal-progress-pill {
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 3px 10px;
+  border-radius: 999px;
+  color: #bae6fd;
+  background: rgba(56, 189, 248, 0.14);
+  border: 1px solid rgba(56, 189, 248, 0.34);
+}
+
+.modal-progress-pill.is-complete {
+  color: #fde68a;
+  background: rgba(245, 158, 11, 0.2);
+  border-color: rgba(251, 191, 36, 0.5);
+}
+
+.modal-footer-split {
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.modal-footer-actions {
+  display: flex;
+  gap: 10px;
+}
+
+.btn-subtle {
+  background: transparent;
+  color: var(--text-secondary);
+  border-color: rgba(148, 163, 184, 0.22);
+  padding: 8px 14px;
+  font-size: 0.82rem;
+}
+
+.btn-subtle:hover:not(:disabled) {
+  color: #fecdd3;
+  border-color: rgba(251, 113, 133, 0.45);
+  background: rgba(244, 63, 94, 0.12);
+}
+
+.btn-subtle:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
 }
 
 /* Victory & Final Completion Overlay */

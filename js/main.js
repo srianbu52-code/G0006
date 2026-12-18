@@ -3,8 +3,6 @@
 
   const TileMemory = (global.TileMemory = global.TileMemory || {});
 
-  const STORAGE_KEY_UNLOCKED = "tileMemory_highestUnlockedLevel";
-
   const ARROW_DELTAS = Object.freeze({
     ArrowUp: Object.freeze({ dr: -1, dc: 0 }),
     ArrowDown: Object.freeze({ dr: 1, dc: 0 }),
@@ -19,8 +17,12 @@
    */
   class TileMemoryApp {
     constructor() {
-      this.highestUnlockedLevel = this._loadUnlockedLevel();
-      this.isTutorialFirstAttempt = this.highestUnlockedLevel === 1;
+      this.progressionManager = new TileMemory.ProgressionManager({
+        totalLevels: TileMemory.LEVELS.length,
+      });
+      this.isTutorialFirstAttempt =
+        this.progressionManager.highestUnlockedLevel === 1 &&
+        !this.progressionManager.isCompleted(1);
       this.activeLevel = TileMemory.getLevelById(1);
       this.tileGenerator = new TileMemory.TileGenerator();
       this.blockerSystem = new TileMemory.BlockerSystem();
@@ -43,35 +45,19 @@
     }
 
     /**
-     * Loads highest unlocked level from localStorage (clamped to [1, totalLevels]).
+     * Current highest unlocked level ID (1..5).
      * @returns {number}
      */
-    _loadUnlockedLevel() {
-      const maxLevel = TileMemory.LEVELS.length;
-      try {
-        const raw = global.localStorage && global.localStorage.getItem(STORAGE_KEY_UNLOCKED);
-        const parsed = Number.parseInt(raw, 10);
-        if (Number.isFinite(parsed) && parsed >= 1) {
-          return Math.min(maxLevel, parsed);
-        }
-      } catch (_err) {
-        // Ignore storage access errors in restricted environments.
-      }
-      return 1;
+    get highestUnlockedLevel() {
+      return this.progressionManager.highestUnlockedLevel;
     }
 
     /**
-     * Persists highest unlocked level safely.
-     * @param {number} levelId
+     * True once Level 5 has been completed.
+     * @returns {boolean}
      */
-    _saveUnlockedLevel(levelId) {
-      try {
-        if (global.localStorage) {
-          global.localStorage.setItem(STORAGE_KEY_UNLOCKED, String(levelId));
-        }
-      } catch (_err) {
-        // Ignore storage access errors in restricted environments.
-      }
+    get gameCompleted() {
+      return this.progressionManager.gameCompleted;
     }
 
     /**
@@ -79,13 +65,21 @@
      * @param {number} levelId
      */
     unlockUpTo(levelId) {
-      const clamped = Math.max(1, Math.min(TileMemory.LEVELS.length, levelId));
-      if (clamped > this.highestUnlockedLevel) {
-        this.highestUnlockedLevel = clamped;
-        this._saveUnlockedLevel(clamped);
-        if (this.hudManager) {
-          this.hudManager.updateUnlockedLevels(this.highestUnlockedLevel);
-        }
+      this.progressionManager.unlockUpTo(levelId);
+      if (this.hudManager) {
+        this.hudManager.updateProgressionState(this.progressionManager);
+      }
+    }
+
+    /**
+     * Resets all level progression back to initial state (only Level 1 unlocked).
+     */
+    resetProgression() {
+      this.progressionManager.resetProgress();
+      this.isTutorialFirstAttempt = true;
+      this.selectLevel(1);
+      if (this.hudManager) {
+        this.hudManager.updateProgressionState(this.progressionManager);
       }
     }
 
@@ -125,6 +119,7 @@
         onReturnToMenu: () => this.openMenuScreen(),
         onRestartLevel: () => this.restartLevel(),
         onContinueNextLevel: () => this.continueToNextLevel(),
+        onResetProgress: () => this.resetProgression(),
       });
 
       this.previewController = new TileMemory.PreviewController({
@@ -142,7 +137,7 @@
 
       this._bindCanvasEvents(canvas);
       this._bindKeyboardEvents(canvas);
-      this.hudManager.init(this.activeLevel, this.highestUnlockedLevel);
+      this.hudManager.init(this.activeLevel, this.progressionManager);
       this.canvasManager.init();
     }
 
@@ -379,8 +374,12 @@
         this.isTutorialFirstAttempt = false;
       }
 
-      if (!isFinalLevel) {
-        this.unlockUpTo(this.activeLevel.id + 1);
+      this.progressionManager.completeLevel(
+        this.activeLevel.id,
+        this.tileInteraction.score
+      );
+      if (this.hudManager) {
+        this.hudManager.updateProgressionState(this.progressionManager);
       }
 
       const stats = {
@@ -551,6 +550,7 @@
         this.previewController.stop();
       }
       this.hudManager.updateTutorialHint(false);
+      this.hudManager.updateProgressionState(this.progressionManager);
       this.hudManager.showMenuScreen();
     }
 
@@ -561,7 +561,7 @@
      * @returns {boolean}
      */
     selectLevel(levelId) {
-      if (levelId > this.highestUnlockedLevel) {
+      if (!this.progressionManager.isUnlocked(levelId)) {
         return false;
       }
 
@@ -594,17 +594,19 @@
     }
 
     /**
-     * Unlocks and opens the next level from the Victory overlay (Levels 1-4).
-     * Does nothing beyond Level 5.
+     * Opens the next unlocked level from the Victory overlay (Levels 1-4).
+     * Does nothing if Level 5 is active or if the next level is still locked.
      * @returns {boolean}
      */
     continueToNextLevel() {
       const nextLevelId = this.activeLevel.id + 1;
-      if (nextLevelId > TileMemory.LEVELS.length) {
+      if (
+        nextLevelId > TileMemory.LEVELS.length ||
+        !this.progressionManager.isUnlocked(nextLevelId)
+      ) {
         return false;
       }
 
-      this.unlockUpTo(nextLevelId);
       return this.selectLevel(nextLevelId);
     }
 

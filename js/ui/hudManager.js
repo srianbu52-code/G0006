@@ -31,7 +31,8 @@
      *   onStartGame: () => void,
      *   onReturnToMenu: () => void,
      *   onRestartLevel?: () => void,
-     *   onContinueNextLevel?: () => void
+     *   onContinueNextLevel?: () => void,
+     *   onResetProgress?: () => void
      * }} options
      */
     constructor(options) {
@@ -42,6 +43,7 @@
       this.onReturnToMenu = options.onReturnToMenu;
       this.onRestartLevel = options.onRestartLevel;
       this.onContinueNextLevel = options.onContinueNextLevel;
+      this.onResetProgress = options.onResetProgress;
 
       this.highestUnlockedLevel = 1;
 
@@ -54,10 +56,15 @@
         btnBackMenu: document.getElementById("btn-back-menu"),
         btnRestartLevel: document.getElementById("btn-restart-level"),
         btnPlaySelected: document.getElementById("btn-play-selected"),
+        btnResetProgress: document.getElementById("btn-reset-progress"),
         menuPlaySub: document.getElementById("menu-play-sub"),
+        menuLevelsSub: document.getElementById("menu-levels-sub"),
+        menuStatusDot: document.getElementById("menu-status-dot"),
+        menuStatusText: document.getElementById("menu-status-text"),
         modalLevels: document.getElementById("modal-levels"),
         modalHowToPlay: document.getElementById("modal-how-to-play"),
         modalLevelGrid: document.getElementById("modal-level-grid"),
+        modalProgressPill: document.getElementById("modal-progress-pill"),
         hudLevel: document.getElementById("hud-level"),
         hudDifficulty: document.getElementById("hud-difficulty"),
         hudGrid: document.getElementById("hud-grid"),
@@ -108,14 +115,20 @@
     /**
      * Builds the level selectors, binds UI events, and displays the initial level.
      * @param {object} initialLevel
-     * @param {number} [highestUnlockedLevel]
+     * @param {object} [progressionManager]
      */
-    init(initialLevel, highestUnlockedLevel = 1) {
-      this.highestUnlockedLevel = Math.max(1, highestUnlockedLevel);
+    init(initialLevel, progressionManager = null) {
+      this.highestUnlockedLevel = progressionManager
+        ? progressionManager.highestUnlockedLevel
+        : 1;
       this._renderSidebarLevels();
       this._renderModalLevels();
       this._bindEvents();
-      this.updateUnlockedLevels(this.highestUnlockedLevel);
+      if (progressionManager) {
+        this.updateProgressionState(progressionManager);
+      } else {
+        this.updateUnlockedLevels(this.highestUnlockedLevel);
+      }
       this.updateActiveLevel(initialLevel);
       this.showMenuScreen();
     }
@@ -203,19 +216,30 @@
         name.className = "modal-level-name";
         name.textContent = `Level ${level.id}: ${level.name}`;
 
+        const badges = document.createElement("span");
+        badges.className = "modal-level-badges";
+
+        const stateBadge = document.createElement("span");
+        stateBadge.className = "level-state-badge is-locked";
+        stateBadge.textContent = "Locked";
+
         const pill = document.createElement("span");
         pill.className = `difficulty-pill difficulty-${level.difficultyKey}`;
         pill.textContent = level.difficulty;
 
+        badges.appendChild(stateBadge);
+        badges.appendChild(pill);
+
         top.appendChild(name);
-        top.appendChild(pill);
+        top.appendChild(badges);
 
         const meta = document.createElement("span");
         meta.className = "modal-level-meta";
         const timeText =
           level.timeLimitSec == null ? "No Timer" : `${level.timeLimitSec}s`;
         const blockerText = blockerCount > 0 ? ` • ${blockerCount} Blockers` : "";
-        meta.textContent = `${level.rows} × ${level.cols} (${totalTiles} tiles) • ${safeCount} Safe / ${trapCount} Traps${blockerText} • ${timeText}`;
+        const baseMetaText = `${level.rows} × ${level.cols} (${totalTiles} tiles) • ${safeCount} Safe / ${trapCount} Traps${blockerText} • ${timeText}`;
+        meta.textContent = baseMetaText;
 
         card.appendChild(top);
         card.appendChild(meta);
@@ -243,12 +267,113 @@
         });
 
         container.appendChild(card);
-        this._modalCards.set(level.id, { card, pill, level });
+        this._modalCards.set(level.id, { card, pill, stateBadge, meta, baseMetaText, level });
       });
     }
 
     /**
-     * Updates lock/unlock visual state across sidebar and modal level selectors.
+     * Updates Locked / Unlocked / Completed indicators across Menu, Level Selection modal,
+     * and the Game Screen sidebar using ProgressionManager state.
+     * @param {object} progressionManager
+     */
+    updateProgressionState(progressionManager) {
+      if (!progressionManager) return;
+      const summary = progressionManager.getSummary();
+      this.highestUnlockedLevel = summary.highestUnlockedLevel;
+
+      this._sidebarButtons.forEach(({ button, pill, level }, id) => {
+        const status = progressionManager.getLevelStatus(id);
+        const isLocked = status === "locked";
+        const isCompleted = status === "completed";
+
+        button.disabled = isLocked;
+        button.classList.toggle("is-locked", isLocked);
+        button.classList.toggle("is-completed", isCompleted);
+        button.setAttribute("aria-disabled", isLocked ? "true" : "false");
+
+        if (isLocked) {
+          pill.className = "difficulty-pill difficulty-locked";
+          pill.textContent = "Locked";
+        } else if (isCompleted) {
+          pill.className = "difficulty-pill difficulty-easy";
+          pill.textContent = "✓ Done";
+        } else {
+          pill.className = `difficulty-pill difficulty-${level.difficultyKey}`;
+          pill.textContent = level.difficulty;
+        }
+      });
+
+      this._modalCards.forEach(({ card, pill, stateBadge, meta, baseMetaText, level }, id) => {
+        const status = progressionManager.getLevelStatus(id);
+        const isLocked = status === "locked";
+        const isCompleted = status === "completed";
+        const bestScore = progressionManager.getBestScore(id);
+
+        card.disabled = isLocked;
+        card.classList.toggle("is-locked", isLocked);
+        card.classList.toggle("is-completed", isCompleted);
+        card.setAttribute("aria-disabled", isLocked ? "true" : "false");
+
+        if (isLocked) {
+          pill.className = `difficulty-pill difficulty-${level.difficultyKey}`;
+          pill.textContent = level.difficulty;
+          stateBadge.className = "level-state-badge is-locked";
+          stateBadge.textContent = "🔒 Locked";
+          meta.textContent = `${baseMetaText} • Complete Level ${id - 1} to unlock`;
+        } else if (isCompleted) {
+          pill.className = `difficulty-pill difficulty-${level.difficultyKey}`;
+          pill.textContent = level.difficulty;
+          stateBadge.className = "level-state-badge is-completed";
+          stateBadge.textContent = "✓ Completed";
+          meta.textContent =
+            bestScore > 0 ? `${baseMetaText} • Best: ${bestScore}` : baseMetaText;
+        } else {
+          pill.className = `difficulty-pill difficulty-${level.difficultyKey}`;
+          pill.textContent = level.difficulty;
+          stateBadge.className = "level-state-badge is-unlocked";
+          stateBadge.textContent = "Unlocked";
+          meta.textContent = baseMetaText;
+        }
+      });
+
+      if (this.elements.menuLevelsSub) {
+        this.elements.menuLevelsSub.textContent = summary.gameCompleted
+          ? `All ${summary.totalLevels} Levels Completed ★`
+          : `${summary.highestUnlockedLevel} / ${summary.totalLevels} Unlocked • ${summary.completedCount} Completed`;
+      }
+
+      if (this.elements.modalProgressPill) {
+        this.elements.modalProgressPill.classList.toggle("is-complete", summary.gameCompleted);
+        this.elements.modalProgressPill.textContent = summary.gameCompleted
+          ? `${summary.totalLevels} / ${summary.totalLevels} Completed • Game Complete ★`
+          : `${summary.completedCount} / ${summary.totalLevels} Completed`;
+      }
+
+      if (this.elements.menuStatusDot) {
+        this.elements.menuStatusDot.classList.toggle("is-complete", summary.gameCompleted);
+      }
+
+      if (this.elements.menuStatusText) {
+        if (summary.gameCompleted) {
+          this.elements.menuStatusText.textContent =
+            "All 5 Levels Completed • Tile Memory Mastered!";
+        } else if (summary.completedCount > 0) {
+          this.elements.menuStatusText.textContent = `Progress Saved • ${summary.completedCount} / ${summary.totalLevels} Completed`;
+        } else {
+          this.elements.menuStatusText.textContent =
+            "Level 1 Unlocked • Complete levels to unlock more";
+        }
+      }
+
+      if (this.elements.btnResetProgress) {
+        const hasProgress =
+          summary.highestUnlockedLevel > 1 || summary.completedCount > 0;
+        this.elements.btnResetProgress.disabled = !hasProgress;
+      }
+    }
+
+    /**
+     * Backward-compatible lock/unlock helper.
      * @param {number} highestUnlockedLevel
      */
     updateUnlockedLevels(highestUnlockedLevel) {
@@ -265,7 +390,7 @@
         pill.textContent = isLocked ? "Locked" : level.difficulty;
       });
 
-      this._modalCards.forEach(({ card, pill, level }, id) => {
+      this._modalCards.forEach(({ card, pill, stateBadge, level }, id) => {
         const isLocked = id > this.highestUnlockedLevel;
         card.disabled = isLocked;
         card.classList.toggle("is-locked", isLocked);
@@ -274,6 +399,12 @@
           ? "difficulty-pill difficulty-locked"
           : `difficulty-pill difficulty-${level.difficultyKey}`;
         pill.textContent = isLocked ? "Locked" : level.difficulty;
+        if (stateBadge) {
+          stateBadge.className = isLocked
+            ? "level-state-badge is-locked"
+            : "level-state-badge is-unlocked";
+          stateBadge.textContent = isLocked ? "🔒 Locked" : "Unlocked";
+        }
       });
     }
 
@@ -306,6 +437,14 @@
           this.closeAllModals();
           if (typeof this.onStartGame === "function") {
             this.onStartGame();
+          }
+        });
+      }
+
+      if (this.elements.btnResetProgress) {
+        this.elements.btnResetProgress.addEventListener("click", () => {
+          if (typeof this.onResetProgress === "function") {
+            this.onResetProgress();
           }
         });
       }

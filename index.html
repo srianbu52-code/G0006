@@ -53,7 +53,7 @@
             <span class="menu-btn-icon" aria-hidden="true">⊞</span>
             <span class="menu-btn-content">
               <span class="menu-btn-label">Level Selection</span>
-              <span class="menu-btn-sub">5 Difficulty Tiers</span>
+              <span class="menu-btn-sub" id="menu-levels-sub">1 / 5 Unlocked • 0 Completed</span>
             </span>
           </button>
 
@@ -68,8 +68,8 @@
       </nav>
 
       <footer class="menu-footer">
-        <span class="status-dot" aria-hidden="true"></span>
-        <span>5 Levels Prepared • Responsive 2D Canvas</span>
+        <span class="status-dot" id="menu-status-dot" aria-hidden="true"></span>
+        <span id="menu-status-text">Level 1 Unlocked • Complete levels to unlock more</span>
       </footer>
     </section>
   </main>
@@ -269,7 +269,10 @@
       <div class="modal-header">
         <div>
           <span class="modal-kicker">Choose Your Challenge</span>
-          <h2 id="modal-levels-title">Level Selection</h2>
+          <div class="modal-title-row">
+            <h2 id="modal-levels-title">Level Selection</h2>
+            <span class="modal-progress-pill" id="modal-progress-pill">0 / 5 Completed</span>
+          </div>
         </div>
         <button type="button" class="modal-close" data-close-modal="modal-levels" aria-label="Close Level Selection">✕</button>
       </div>
@@ -278,9 +281,12 @@
         <!-- Populated by HudManager -->
       </div>
 
-      <div class="modal-footer">
-        <button type="button" class="btn btn-secondary" data-close-modal="modal-levels">Back</button>
-        <button type="button" class="btn btn-primary" id="btn-play-selected">Play Selected Level</button>
+      <div class="modal-footer modal-footer-split">
+        <button type="button" class="btn btn-subtle" id="btn-reset-progress">Reset Progress</button>
+        <div class="modal-footer-actions">
+          <button type="button" class="btn btn-secondary" data-close-modal="modal-levels">Back</button>
+          <button type="button" class="btn btn-primary" id="btn-play-selected">Play Selected Level</button>
+        </div>
       </div>
     </div>
   </div>
@@ -333,6 +339,7 @@
   <script defer src="js/core/tileGenerator.js"></script>
   <script defer src="js/core/blockerSystem.js"></script>
   <script defer src="js/core/levelTimer.js"></script>
+  <script defer src="js/core/progressionManager.js"></script>
   <script defer src="js/core/previewController.js"></script>
   <script defer src="js/core/tileInteraction.js"></script>
   <script defer src="js/core/playerCharacter.js"></script>
