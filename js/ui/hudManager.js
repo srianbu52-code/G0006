@@ -57,6 +57,10 @@
         btnLevelSelect: document.getElementById("btn-level-select"),
         btnLevelsBack: document.getElementById("btn-levels-back"),
         btnHowToPlay: document.getElementById("btn-how-to-play"),
+        howToPlayScreen: document.getElementById("how-to-play-screen"),
+        btnHowToPlayBack: document.getElementById("btn-howto-back"),
+        btnHowToPlayBackBottom: document.getElementById("btn-howto-back-bottom"),
+        btnHowToPlayPlay: document.getElementById("btn-howto-play"),
         btnBackMenu: document.getElementById("btn-back-menu"),
         btnRestartLevel: document.getElementById("btn-restart-level"),
         btnResetProgress: document.getElementById("btn-reset-progress"),
@@ -64,7 +68,6 @@
         menuLevelsSub: document.getElementById("menu-levels-sub"),
         menuStatusDot: document.getElementById("menu-status-dot"),
         menuStatusText: document.getElementById("menu-status-text"),
-        modalHowToPlay: document.getElementById("modal-how-to-play"),
         levelSelectGrid: document.getElementById("level-select-grid"),
         levelSelectProgress: document.getElementById("level-select-progress"),
         hudLevel: document.getElementById("hud-level"),
@@ -432,7 +435,27 @@
 
       if (this.elements.btnHowToPlay) {
         this.elements.btnHowToPlay.addEventListener("click", () => {
-          this.openModal(this.elements.modalHowToPlay);
+          this.showHowToPlayScreen();
+        });
+      }
+
+      [this.elements.btnHowToPlayBack, this.elements.btnHowToPlayBackBottom].forEach((button) => {
+        if (button) {
+          button.addEventListener("click", () => {
+            if (typeof this.onReturnToMenu === "function") {
+              this.onReturnToMenu();
+            } else {
+              this.showMenuScreen();
+            }
+          });
+        }
+      });
+
+      if (this.elements.btnHowToPlayPlay) {
+        this.elements.btnHowToPlayPlay.addEventListener("click", () => {
+          if (typeof this.onStartGame === "function") {
+            this.onStartGame();
+          }
         });
       }
 
@@ -512,15 +535,17 @@
         });
       }
 
-      document.querySelectorAll("[data-close-modal]").forEach((btn) => {
-        btn.addEventListener("click", () => {
-          this.closeAllModals();
-        });
-      });
-
       document.addEventListener("keydown", (event) => {
-        if (event.key === "Escape") {
-          this.closeAllModals();
+        if (
+          event.key === "Escape" &&
+          this.elements.howToPlayScreen &&
+          !this.elements.howToPlayScreen.classList.contains("is-hidden")
+        ) {
+          if (typeof this.onReturnToMenu === "function") {
+            this.onReturnToMenu();
+          } else {
+            this.showMenuScreen();
+          }
         }
       });
     }
@@ -534,6 +559,10 @@
         this.elements.mainMenu.classList.remove("is-hidden");
         this.elements.mainMenu.setAttribute("aria-hidden", "false");
       }
+      if (this.elements.howToPlayScreen) {
+        this.elements.howToPlayScreen.classList.add("is-hidden");
+        this.elements.howToPlayScreen.setAttribute("aria-hidden", "true");
+      }
       if (this.elements.levelSelectScreen) {
         this.elements.levelSelectScreen.classList.add("is-hidden");
         this.elements.levelSelectScreen.setAttribute("aria-hidden", "true");
@@ -545,13 +574,38 @@
     }
 
     /**
-     * Shows the Level Selection screen and hides the other screens.
+     * Shows the How to Play screen and hides the other screens.
      */
-    showLevelSelectScreen() {
-      this.closeAllModals();
+    showHowToPlayScreen() {
       if (this.elements.mainMenu) {
         this.elements.mainMenu.classList.add("is-hidden");
         this.elements.mainMenu.setAttribute("aria-hidden", "true");
+      }
+      if (this.elements.levelSelectScreen) {
+        this.elements.levelSelectScreen.classList.add("is-hidden");
+        this.elements.levelSelectScreen.setAttribute("aria-hidden", "true");
+      }
+      if (this.elements.gameScreen) {
+        this.elements.gameScreen.classList.add("is-hidden");
+        this.elements.gameScreen.setAttribute("aria-hidden", "true");
+      }
+      if (this.elements.howToPlayScreen) {
+        this.elements.howToPlayScreen.classList.remove("is-hidden");
+        this.elements.howToPlayScreen.setAttribute("aria-hidden", "false");
+      }
+    }
+
+    /**
+     * Shows the Level Selection screen and hides the other screens.
+     */
+    showLevelSelectScreen() {
+      if (this.elements.mainMenu) {
+        this.elements.mainMenu.classList.add("is-hidden");
+        this.elements.mainMenu.setAttribute("aria-hidden", "true");
+      }
+      if (this.elements.howToPlayScreen) {
+        this.elements.howToPlayScreen.classList.add("is-hidden");
+        this.elements.howToPlayScreen.setAttribute("aria-hidden", "true");
       }
       if (this.elements.gameScreen) {
         this.elements.gameScreen.classList.add("is-hidden");
@@ -567,10 +621,13 @@
      * Shows the Game Screen and hides the menu and level selection.
      */
     showGameScreen() {
-      this.closeAllModals();
       if (this.elements.mainMenu) {
         this.elements.mainMenu.classList.add("is-hidden");
         this.elements.mainMenu.setAttribute("aria-hidden", "true");
+      }
+      if (this.elements.howToPlayScreen) {
+        this.elements.howToPlayScreen.classList.add("is-hidden");
+        this.elements.howToPlayScreen.setAttribute("aria-hidden", "true");
       }
       if (this.elements.levelSelectScreen) {
         this.elements.levelSelectScreen.classList.add("is-hidden");
@@ -579,28 +636,6 @@
       if (this.elements.gameScreen) {
         this.elements.gameScreen.classList.remove("is-hidden");
         this.elements.gameScreen.setAttribute("aria-hidden", "false");
-      }
-    }
-
-    /**
-     * Opens a modal dialog while closing any other open dialog.
-     * @param {HTMLElement|null} modalElement
-     */
-    openModal(modalElement) {
-      this.closeAllModals();
-      if (!modalElement) return;
-      modalElement.classList.remove("is-hidden");
-      modalElement.setAttribute("aria-hidden", "false");
-    }
-
-    /**
-     * Closes all open modals.
-     */
-    closeAllModals() {
-      const modal = this.elements.modalHowToPlay;
-      if (modal) {
-        modal.classList.add("is-hidden");
-        modal.setAttribute("aria-hidden", "true");
       }
     }
 
