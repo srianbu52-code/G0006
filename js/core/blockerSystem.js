@@ -35,10 +35,11 @@
      * @param {{ stepIntervalMs?: number, slideMs?: number }} [options]
      */
     constructor(options = {}) {
-      this.stepIntervalMs =
+      this.defaultStepIntervalMs =
         typeof options.stepIntervalMs === "number"
           ? options.stepIntervalMs
           : DEFAULT_STEP_INTERVAL_MS;
+      this.stepIntervalMs = this.defaultStepIntervalMs;
       this.slideMs =
         typeof options.slideMs === "number" ? options.slideMs : DEFAULT_SLIDE_MS;
 
@@ -59,6 +60,11 @@
       if (!boardGrid || !boardGrid.level) {
         return;
       }
+
+      this.stepIntervalMs =
+        typeof boardGrid.level.blockerStepMs === "number"
+          ? boardGrid.level.blockerStepMs
+          : this.defaultStepIntervalMs;
 
       const targetCount = Math.max(0, boardGrid.level.blockerCount || 0);
       if (targetCount === 0) {

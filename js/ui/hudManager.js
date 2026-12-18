@@ -752,26 +752,30 @@
     }
 
     /**
-     * Shows or hides the level guidance banner (Tutorial, Blockers, or Countdown Timer).
+     * Shows or hides the level guidance banner (Tutorial, Blockers, Timer, or Finale).
      * @param {boolean} visible
      * @param {string} [message]
-     * @param {{ badge?: string, variant?: "tutorial"|"blocker"|"timer" }} [options]
+     * @param {{ badge?: string, variant?: "tutorial"|"blocker"|"timer"|"finale" }} [options]
      */
     updateTutorialHint(visible, message = "", options = {}) {
       if (!this.elements.tutorialBanner) return;
       const isBlocker = options.variant === "blocker";
       const isTimer = options.variant === "timer";
+      const isFinale = options.variant === "finale";
 
       this.elements.tutorialBanner.classList.toggle("is-hidden", !visible);
       this.elements.tutorialBanner.classList.toggle("is-blocker", isBlocker);
       this.elements.tutorialBanner.classList.toggle("is-timer", isTimer);
+      this.elements.tutorialBanner.classList.toggle("is-finale", isFinale);
       this.elements.tutorialBanner.setAttribute("aria-hidden", visible ? "false" : "true");
 
       if (this.elements.tutorialPill) {
         this.elements.tutorialPill.classList.toggle("is-blocker", isBlocker);
         this.elements.tutorialPill.classList.toggle("is-timer", isTimer);
+        this.elements.tutorialPill.classList.toggle("is-finale", isFinale);
         this.elements.tutorialPill.textContent =
-          options.badge || (isBlocker ? "Blockers" : isTimer ? "Timed" : "Tutorial");
+          options.badge ||
+          (isFinale ? "Finale" : isBlocker ? "Blockers" : isTimer ? "Timed" : "Tutorial");
       }
 
       if (visible && message && this.elements.tutorialText) {

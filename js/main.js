@@ -364,6 +364,17 @@
       const totalLevels = TileMemory.LEVELS.length;
       const isFinalLevel = this.activeLevel.id >= totalLevels;
 
+      const timeBonus =
+        this.levelTimer && this.levelTimer.isTimed
+          ? (this.levelTimer.getRemainingSeconds() || 0) * 10
+          : 0;
+      const grandmasterBonus = isFinalLevel ? 500 : 0;
+      this.tileInteraction.score += timeBonus + grandmasterBonus;
+
+      if (this.hudManager && this.hudManager.elements.hudScore) {
+        this.hudManager.elements.hudScore.textContent = String(this.tileInteraction.score);
+      }
+
       if (this.activeLevel.isTutorial) {
         this.isTutorialFirstAttempt = false;
       }
@@ -503,7 +514,7 @@
       this.hoveredTileId = null;
       this.playerCharacter.placeAt(this.boardGrid.start.row, this.boardGrid.start.col);
       this.hudManager.updateActiveLevel(this.activeLevel);
-      if (!this.activeLevel.isTutorial && (this.activeLevel.blockerCount || 0) === 0 && this.activeLevel.id !== 3 && this.activeLevel.id !== 4) {
+      if (!this.activeLevel.isTutorial && (this.activeLevel.blockerCount || 0) === 0 && this.activeLevel.id !== 3 && this.activeLevel.id !== 4 && !this.activeLevel.isFinalStage) {
         this.hudManager.updateTutorialHint(false);
       }
       this.hudManager.showGameScreen();
@@ -571,7 +582,7 @@
       if (this.levelTimer) {
         this.levelTimer.reset(this.activeLevel.timeLimitSec);
       }
-      if (!this.activeLevel.isTutorial && (this.activeLevel.blockerCount || 0) === 0 && this.activeLevel.id !== 3 && this.activeLevel.id !== 4) {
+      if (!this.activeLevel.isTutorial && (this.activeLevel.blockerCount || 0) === 0 && this.activeLevel.id !== 3 && this.activeLevel.id !== 4 && !this.activeLevel.isFinalStage) {
         this.hudManager.updateTutorialHint(false);
       }
 
@@ -618,7 +629,7 @@
       if (this.levelTimer) {
         this.levelTimer.reset(this.activeLevel.timeLimitSec);
       }
-      if (!this.activeLevel.isTutorial && (this.activeLevel.blockerCount || 0) === 0 && this.activeLevel.id !== 3 && this.activeLevel.id !== 4) {
+      if (!this.activeLevel.isTutorial && (this.activeLevel.blockerCount || 0) === 0 && this.activeLevel.id !== 3 && this.activeLevel.id !== 4 && !this.activeLevel.isFinalStage) {
         this.hudManager.updateTutorialHint(false);
       }
 
@@ -664,10 +675,29 @@
       const { GAME_PHASES } = TileMemory;
       const hasBlockers = (this.activeLevel.blockerCount || 0) > 0;
       const isTimedIntro = this.activeLevel.id === 3 && typeof this.activeLevel.timeLimitSec === "number";
+      const isFinalStage = Boolean(this.activeLevel.isFinalStage);
       const showTutorial = Boolean(this.activeLevel.isTutorial && this.isTutorialFirstAttempt);
 
-      if (!showTutorial && !hasBlockers && !isTimedIntro) {
+      if (!showTutorial && !hasBlockers && !isTimedIntro && !isFinalStage) {
         this.hudManager.updateTutorialHint(false);
+        return;
+      }
+
+      if (isFinalStage) {
+        let finalMsg = `Grandmaster (${this.activeLevel.timeLimitSec}s): 16 hidden traps & 4 blockers — reach the golden FINALE!`;
+        if (result && result.outcome === "goal") {
+          finalMsg = "GRANDMASTER COMPLETE! You conquered the final board!";
+        } else if (result && result.outcome === "trap") {
+          finalMsg = "Hidden trap triggered in the finale! Retry and trust your memory.";
+        } else if (phase === GAME_PHASES.PREVIEW) {
+          finalMsg = `Final Challenge (${(this.activeLevel.previewMs / 1000).toFixed(1)}s preview): Memorize the winding route past 16 traps!`;
+        } else if (phase === GAME_PHASES.COUNTDOWN) {
+          finalMsg = `Get ready! 4 dynamic blockers patrol the 6 × 6 arena (${this.activeLevel.timeLimitSec}s timer).`;
+        }
+        this.hudManager.updateTutorialHint(true, finalMsg, {
+          badge: "Final Stage",
+          variant: "finale",
+        });
         return;
       }
 

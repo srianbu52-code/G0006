@@ -672,6 +672,17 @@ body {
   border-color: rgba(251, 191, 36, 0.48);
 }
 
+.tutorial-pill.is-finale {
+  color: #fecdd3;
+  background: linear-gradient(135deg, rgba(244, 63, 94, 0.28), rgba(245, 158, 11, 0.26));
+  border-color: rgba(251, 113, 133, 0.62);
+}
+
+.tutorial-banner.is-finale {
+  border-color: rgba(251, 113, 133, 0.56);
+  background: rgba(28, 16, 38, 0.92);
+}
+
 .tutorial-text {
   font-size: 0.8rem;
   font-weight: 500;

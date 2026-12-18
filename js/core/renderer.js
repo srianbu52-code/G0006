@@ -70,13 +70,13 @@
       const ctx = this.ctx;
       ctx.clearRect(0, 0, width, height);
 
-      this._drawBackground(width, height, boardGrid.level.accentColor);
+      this._drawBackground(width, height, boardGrid.level, renderOptions.timeMs || 0);
 
       const layout = this._computeBoardLayout(width, height, boardGrid);
       this.lastLayout = layout;
 
       this._drawCaption(width, layout, boardGrid.level);
-      this._drawBoardFrame(layout);
+      this._drawBoardFrame(layout, boardGrid.level, renderOptions.timeMs || 0);
       this._drawAnchorsAndConnectors(layout, boardGrid);
       this._drawTiles(layout, boardGrid, renderOptions);
 
@@ -142,16 +142,18 @@
     }
 
     /**
-     * Paints the ambient gradient backdrop and subtle reference dot grid.
+     * Paints the ambient gradient backdrop, subtle dot grid, and Grandmaster finale glow.
      * @param {number} width
      * @param {number} height
-     * @param {string} accentColor
+     * @param {object} level
+     * @param {number} [timeMs]
      */
-    _drawBackground(width, height, accentColor) {
+    _drawBackground(width, height, level, timeMs = 0) {
       const ctx = this.ctx;
+      const accentColor = level.accentColor || "#6366f1";
 
       const bgGrad = ctx.createLinearGradient(0, 0, 0, height);
-      bgGrad.addColorStop(0, "#0d1527");
+      bgGrad.addColorStop(0, level.isFinalStage ? "#151129" : "#0d1527");
       bgGrad.addColorStop(1, "#070b14");
       ctx.fillStyle = bgGrad;
       ctx.fillRect(0, 0, width, height);
@@ -164,12 +166,33 @@
         height * 0.48,
         Math.max(width, height) * 0.62
       );
-      glow.addColorStop(0, `${accentColor}1a`);
+      glow.addColorStop(0, `${accentColor}${level.isFinalStage ? "28" : "1a"}`);
       glow.addColorStop(1, "rgba(7, 11, 20, 0)");
       ctx.fillStyle = glow;
       ctx.fillRect(0, 0, width, height);
 
-      ctx.fillStyle = "rgba(148, 163, 184, 0.13)";
+      if (level.isFinalStage) {
+        const finalePulse = 0.5 + 0.5 * Math.sin((timeMs / 1000) * 2.2);
+        const cornerGlow = ctx.createRadialGradient(
+          width * 0.85,
+          height * 0.16,
+          8,
+          width * 0.85,
+          height * 0.16,
+          Math.max(width, height) * 0.42
+        );
+        cornerGlow.addColorStop(
+          0,
+          `rgba(251, 191, 36, ${(0.08 + finalePulse * 0.08).toFixed(3)})`
+        );
+        cornerGlow.addColorStop(1, "rgba(7, 11, 20, 0)");
+        ctx.fillStyle = cornerGlow;
+        ctx.fillRect(0, 0, width, height);
+      }
+
+      ctx.fillStyle = level.isFinalStage
+        ? "rgba(251, 113, 133, 0.16)"
+        : "rgba(148, 163, 184, 0.13)";
       const spacing = 28;
       for (let x = spacing; x < width; x += spacing) {
         for (let y = spacing; y < height; y += spacing) {
@@ -193,6 +216,7 @@
       const outerPadX = Math.max(14, Math.round(width * 0.035));
       const hasGuideBanner = Boolean(
         boardGrid.level.isTutorial ||
+          boardGrid.level.isFinalStage ||
           (boardGrid.level.blockerCount || 0) > 0 ||
           boardGrid.level.id === 3 ||
           boardGrid.level.id === 4
@@ -378,27 +402,39 @@
     /**
      * Draws the main board tray framing the square floor tiles.
      * @param {object} layout
+     * @param {object} level
+     * @param {number} [timeMs]
      */
-    _drawBoardFrame(layout) {
+    _drawBoardFrame(layout, level, timeMs = 0) {
       const ctx = this.ctx;
       const { frameX, frameY, frameW, frameH } = layout;
+      const isFinal = Boolean(level && level.isFinalStage);
 
       ctx.save();
-      ctx.shadowColor = "rgba(0, 0, 0, 0.55)";
-      ctx.shadowBlur = 24;
+      ctx.shadowColor = isFinal ? "rgba(251, 113, 133, 0.24)" : "rgba(0, 0, 0, 0.55)";
+      ctx.shadowBlur = isFinal ? 30 : 24;
       ctx.shadowOffsetY = 10;
 
       traceRoundedRect(ctx, frameX, frameY, frameW, frameH, 18);
       const trayGrad = ctx.createLinearGradient(frameX, frameY, frameX, frameY + frameH);
-      trayGrad.addColorStop(0, "rgba(18, 27, 46, 0.95)");
+      trayGrad.addColorStop(0, isFinal ? "rgba(28, 21, 48, 0.96)" : "rgba(18, 27, 46, 0.95)");
       trayGrad.addColorStop(1, "rgba(11, 17, 32, 0.96)");
       ctx.fillStyle = trayGrad;
       ctx.fill();
       ctx.restore();
 
       traceRoundedRect(ctx, frameX, frameY, frameW, frameH, 18);
-      ctx.lineWidth = 1.5;
-      ctx.strokeStyle = "rgba(148, 163, 184, 0.24)";
+      ctx.lineWidth = isFinal ? 2 : 1.5;
+      if (isFinal) {
+        const pulse = 0.5 + 0.5 * Math.sin((timeMs / 1000) * 3.0);
+        const borderGrad = ctx.createLinearGradient(frameX, frameY, frameX + frameW, frameY + frameH);
+        borderGrad.addColorStop(0, `rgba(251, 113, 133, ${(0.55 + pulse * 0.25).toFixed(3)})`);
+        borderGrad.addColorStop(0.5, "rgba(168, 85, 247, 0.55)");
+        borderGrad.addColorStop(1, `rgba(251, 191, 36, ${(0.6 + pulse * 0.25).toFixed(3)})`);
+        ctx.strokeStyle = borderGrad;
+      } else {
+        ctx.strokeStyle = "rgba(148, 163, 184, 0.24)";
+      }
       ctx.stroke();
     }
 
@@ -419,7 +455,7 @@
       });
 
       this._drawAnchorPad(layout.goalRect, {
-        label: boardGrid.destination.label,
+        label: boardGrid.level.isFinalStage ? "FINALE" : boardGrid.destination.label,
         primary: "#d97706",
         glow: "#fbbf24",
         icon: "goal",
@@ -566,22 +602,37 @@
       const originX = gridX + boardGrid.destination.col * stride + tileSize / 2;
       const originY = gridY + boardGrid.destination.row * stride + tileSize / 2;
 
-      const durationMs = 2400;
+      const isFinal = Boolean(boardGrid.level && boardGrid.level.isFinalStage);
+      const durationMs = isFinal ? 3200 : 2400;
       const progress = Math.min(1, elapsedMs / durationMs);
       if (progress >= 1) return;
 
-      const colors = ["#34d399", "#fbbf24", "#38bdf8", "#a7f3d0", "#fde68a"];
-      const particleCount = 26;
-      const maxSpread = Math.max(tileSize * 1.9, Math.min(layout.gridW, layout.gridH) * 0.7);
+      const colors = isFinal
+        ? ["#fbbf24", "#fb7185", "#34d399", "#38bdf8", "#c084fc", "#fde68a"]
+        : ["#34d399", "#fbbf24", "#38bdf8", "#a7f3d0", "#fde68a"];
+      const particleCount = isFinal ? 44 : 26;
+      const maxSpread = Math.max(
+        tileSize * (isFinal ? 2.6 : 1.9),
+        Math.min(layout.gridW, layout.gridH) * (isFinal ? 0.85 : 0.7)
+      );
 
       ctx.save();
-      // Expanding golden-emerald celebration ring around the destination tile
+      // Expanding celebration shockwave ring(s) around the destination tile
       const ringAlpha = Math.max(0, 1 - progress * 1.25);
       if (ringAlpha > 0) {
         ctx.beginPath();
-        ctx.arc(originX, originY, tileSize * (0.45 + progress * 1.2), 0, Math.PI * 2);
+        ctx.arc(originX, originY, tileSize * (0.45 + progress * 1.35), 0, Math.PI * 2);
         ctx.lineWidth = Math.max(2, 4 * (1 - progress));
         ctx.strokeStyle = `rgba(251, 191, 36, ${ringAlpha.toFixed(3)})`;
+        ctx.stroke();
+      }
+      if (isFinal && progress > 0.12) {
+        const ring2Progress = Math.min(1, (progress - 0.12) / 0.88);
+        const ring2Alpha = Math.max(0, 1 - ring2Progress * 1.3);
+        ctx.beginPath();
+        ctx.arc(originX, originY, tileSize * (0.35 + ring2Progress * 1.8), 0, Math.PI * 2);
+        ctx.lineWidth = Math.max(1.5, 3 * (1 - ring2Progress));
+        ctx.strokeStyle = `rgba(251, 113, 133, ${ring2Alpha.toFixed(3)})`;
         ctx.stroke();
       }
 
