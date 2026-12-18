@@ -117,6 +117,32 @@
     }
 
     /**
+     * Returns all orthogonal neighbor tile IDs where movement is currently possible
+     * (unblocked by moving blockers and not already triggered as a trap).
+     * @param {object} boardGrid
+     * @param {object|null} [blockerSystem]
+     * @returns {Set<string>}
+     */
+    getMovableTileIds(boardGrid, blockerSystem = null) {
+      const movableIds = new Set();
+      if (!boardGrid || this.status !== ATTEMPT_STATUS.PLAYING || !this.currentPos) {
+        return movableIds;
+      }
+
+      const { TILE_STATES } = TileMemory;
+      for (const neighbor of boardGrid.getNeighbors(this.currentPos.row, this.currentPos.col)) {
+        const isBlocked = Boolean(
+          blockerSystem && blockerSystem.isTileBlocked(neighbor.row, neighbor.col)
+        );
+        if (!isBlocked && neighbor.state !== TILE_STATES.TRIGGERED) {
+          movableIds.add(neighbor.id);
+        }
+      }
+
+      return movableIds;
+    }
+
+    /**
      * Validates and processes a movement attempt toward targetTile.
      * Enforces:
      * - Active gameplay phase & playing status

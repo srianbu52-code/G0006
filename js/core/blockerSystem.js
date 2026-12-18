@@ -7,9 +7,28 @@
   const DEFAULT_SLIDE_MS = 320;
 
   /**
+   * Computes greatest common divisor and least common multiple for cycle lengths.
+   */
+  function gcd(a, b) {
+    let x = Math.abs(a);
+    let y = Math.abs(b);
+    while (y !== 0) {
+      const t = y;
+      y = x % y;
+      x = t;
+    }
+    return x || 1;
+  }
+
+  function lcm(a, b) {
+    return (a * b) / gcd(a, b);
+  }
+
+  /**
    * Manages predictable patrolling moving blockers on the Tile Memory board.
-   * Each blocker patrols back and forth along a 2-tile orthogonal track without
-   * ever touching Start/Destination or permanently blocking the safe route.
+   * Supports both 2-tile ping-pong patrols (Level 2) and changing 3-tile
+   * sweeping patterns (Level 4) without ever touching Start/Destination or
+   * making the destination unreachable.
    */
   class BlockerSystem {
     /**
@@ -47,6 +66,7 @@
       }
 
       const { TILE_TYPES } = TileMemory;
+      const isDynamic = boardGrid.level.blockerPatternMode === "dynamic";
       const startId = `${boardGrid.start.row}-${boardGrid.start.col}`;
       const goalId = `${boardGrid.destination.row}-${boardGrid.destination.col}`;
       const safePath = boardGrid.getSafePath();
@@ -54,9 +74,46 @@
 
       const candidates = [];
 
-      // Primary candidates: 2-tile tracks pairing an interior safe-path tile
-      // with an adjacent off-path tile (strongly preferring TRAP tiles so the player
-      // never blocks the blocker's off-path retreat tile).
+      // 1. Dynamic 3-tile sweeping patterns (offPathA -> safePathTile -> offPathB -> safePathTile)
+      if (isDynamic) {
+        for (let i = 1; i < safePath.length - 1; i += 1) {
+          const pathStep = safePath[i];
+          const pathId = `${pathStep.row}-${pathStep.col}`;
+          const offPathNeighbors = boardGrid
+            .getNeighbors(pathStep.row, pathStep.col)
+            .filter(
+              (n) => n.id !== startId && n.id !== goalId && !safePathIds.has(n.id)
+            );
+
+          for (let a = 0; a < offPathNeighbors.length; a += 1) {
+            for (let b = a + 1; b < offPathNeighbors.length; b += 1) {
+              const nA = offPathNeighbors[a];
+              const nB = offPathNeighbors[b];
+              const trapBonus =
+                (nA.type === TILE_TYPES.TRAP ? 1 : 0) +
+                (nB.type === TILE_TYPES.TRAP ? 1 : 0);
+
+              candidates.push({
+                track: [
+                  { row: nA.row, col: nA.col },
+                  { row: pathStep.row, col: pathStep.col },
+                  { row: nB.row, col: nB.col },
+                ],
+                sequence: [
+                  { row: nA.row, col: nA.col },
+                  { row: pathStep.row, col: pathStep.col },
+                  { row: nB.row, col: nB.col },
+                  { row: pathStep.row, col: pathStep.col },
+                ],
+                ids: [nA.id, pathId, nB.id],
+                priority: 4 + trapBonus,
+              });
+            }
+          }
+        }
+      }
+
+      // 2. 2-tile tracks pairing an interior safe-path tile with an adjacent off-path tile.
       for (let i = 1; i < safePath.length - 1; i += 1) {
         const pathStep = safePath[i];
         const pathId = `${pathStep.row}-${pathStep.col}`;
@@ -68,6 +125,10 @@
                 { row: neighbor.row, col: neighbor.col },
                 { row: pathStep.row, col: pathStep.col },
               ],
+              sequence: [
+                { row: neighbor.row, col: neighbor.col },
+                { row: pathStep.row, col: pathStep.col },
+              ],
               ids: [neighbor.id, pathId],
               priority: neighbor.type === TILE_TYPES.TRAP ? 3 : 2,
             });
@@ -75,8 +136,7 @@
         }
       }
 
-      // Secondary candidates: any 2-tile orthogonal pair avoiding Start, Goal,
-      // and never putting two safe-path tiles on the same blocker track.
+      // 3. Fallback 2-tile off-path pairs avoiding Start, Goal, and double safe-path pairs.
       boardGrid.forEachTile((tile) => {
         if (tile.id === startId || tile.id === goalId) return;
         for (const neighbor of boardGrid.getNeighbors(tile.row, tile.col)) {
@@ -88,6 +148,10 @@
                 { row: tile.row, col: tile.col },
                 { row: neighbor.row, col: neighbor.col },
               ],
+              sequence: [
+                { row: tile.row, col: tile.col },
+                { row: neighbor.row, col: neighbor.col },
+              ],
               ids: [tile.id, neighbor.id],
               priority: 1,
             });
@@ -95,7 +159,6 @@
         }
       });
 
-      // Prefer tracks that step off-path, spaced out across the board.
       candidates.sort((a, b) => b.priority - a.priority);
 
       const usedTileIds = new Set();
@@ -103,16 +166,24 @@
         if (this.blockers.length >= targetCount) break;
         if (candidate.ids.some((id) => usedTileIds.has(id))) continue;
 
+        const seqLen = candidate.sequence.length;
+        const phaseOffset =
+          isDynamic && seqLen >= 4
+            ? (this.blockers.length * 2 + 1) % seqLen
+            : this.blockers.length % seqLen;
+
         const blocker = {
           id: `blocker-${this.blockers.length + 1}`,
           track: candidate.track.map((pt) => Object.freeze({ row: pt.row, col: pt.col })),
+          sequence: candidate.sequence.map((pt) =>
+            Object.freeze({ row: pt.row, col: pt.col })
+          ),
           stepIndex: 0,
-          direction: 1,
-          phaseOffset: this.blockers.length % 2,
-          visualRow: candidate.track[0].row,
-          visualCol: candidate.track[0].col,
-          nextRow: candidate.track[1].row,
-          nextCol: candidate.track[1].col,
+          phaseOffset,
+          visualRow: candidate.sequence[0].row,
+          visualCol: candidate.sequence[0].col,
+          nextRow: candidate.sequence[1].row,
+          nextCol: candidate.sequence[1].col,
           isSliding: false,
           lastTickIndex: -1,
           pausedForPlayer: false,
@@ -120,7 +191,6 @@
 
         this.blockers.push(blocker);
         if (!this.isDestinationReachable(boardGrid)) {
-          // Reject any placement that could create an unreachable destination.
           this.blockers.pop();
           continue;
         }
@@ -132,18 +202,18 @@
     }
 
     /**
-     * Resets blockers to their initial staggered positions.
+     * Resets blockers to their initial staggered positions along their sequences.
      */
     _syncInitialPositions() {
       for (const blocker of this.blockers) {
-        const len = blocker.track.length;
+        const len = blocker.sequence.length;
         const idx = blocker.phaseOffset % len;
         const nextIdx = (idx + 1) % len;
         blocker.stepIndex = idx;
-        blocker.visualRow = blocker.track[idx].row;
-        blocker.visualCol = blocker.track[idx].col;
-        blocker.nextRow = blocker.track[nextIdx].row;
-        blocker.nextCol = blocker.track[nextIdx].col;
+        blocker.visualRow = blocker.sequence[idx].row;
+        blocker.visualCol = blocker.sequence[idx].col;
+        blocker.nextRow = blocker.sequence[nextIdx].row;
+        blocker.nextCol = blocker.sequence[nextIdx].col;
         blocker.isSliding = false;
         blocker.lastTickIndex = -1;
         blocker.pausedForPlayer = false;
@@ -168,7 +238,7 @@
     }
 
     /**
-     * Clears all blockers (used on levels without moving blockers).
+     * Clears all blockers.
      */
     clear() {
       this.blockers = [];
@@ -176,9 +246,9 @@
     }
 
     /**
-     * Advances every blocker along its predictable patrol schedule.
-     * If the player is standing on a blocker's next tile, the blocker politely holds
-     * at its current tile until the player moves away.
+     * Advances every blocker along its predictable sequence.
+     * If the player occupies the blocker's next target tile, the blocker waits
+     * safely on its previous tile until the player moves away.
      * @param {number} [nowMs]
      * @param {{ row: number, col: number }|null} [playerPos]
      */
@@ -192,16 +262,16 @@
       const phaseMs = elapsed % this.stepIntervalMs;
 
       for (const blocker of this.blockers) {
-        const len = blocker.track.length;
+        const len = blocker.sequence.length;
         if (len < 2) continue;
 
         const cycleSteps = (tickIndex + blocker.phaseOffset) % len;
         const prevSteps = (cycleSteps - 1 + len) % len;
         const nextSteps = (cycleSteps + 1) % len;
 
-        const targetTile = blocker.track[cycleSteps];
-        const prevTile = blocker.track[prevSteps];
-        const upcomingTile = blocker.track[nextSteps];
+        const targetTile = blocker.sequence[cycleSteps];
+        const prevTile = blocker.sequence[prevSteps];
+        const upcomingTile = blocker.sequence[nextSteps];
 
         const playerOnTarget = Boolean(
           playerPos &&
@@ -215,7 +285,6 @@
         }
 
         if (blocker.pausedForPlayer) {
-          // Hold safely on previous tile while the player occupies targetTile.
           blocker.stepIndex = prevSteps;
           blocker.visualRow = prevTile.row;
           blocker.visualCol = prevTile.col;
@@ -251,7 +320,7 @@
      */
     isTileBlocked(row, col) {
       for (const blocker of this.blockers) {
-        const current = blocker.track[blocker.stepIndex];
+        const current = blocker.sequence[blocker.stepIndex];
         if (current && current.row === row && current.col === col) {
           return true;
         }
@@ -267,7 +336,39 @@
     }
 
     /**
-     * Verifies via time-expanded BFS across the patrol cycle (allowing waiting on safe tiles)
+     * Returns the set of tile IDs currently occupied by any blocker.
+     * @returns {Set<string>}
+     */
+    getBlockedTileIds() {
+      const ids = new Set();
+      for (const blocker of this.blockers) {
+        const current = blocker.sequence[blocker.stepIndex];
+        if (current) {
+          ids.add(`${current.row}-${current.col}`);
+        }
+        if (blocker.isSliding) {
+          ids.add(`${Math.round(blocker.visualRow)}-${Math.round(blocker.visualCol)}`);
+        }
+      }
+      return ids;
+    }
+
+    /**
+     * Returns the set of tile IDs blockers are scheduled to step onto next.
+     * @returns {Set<string>}
+     */
+    getIncomingTileIds() {
+      const ids = new Set();
+      for (const blocker of this.blockers) {
+        if (typeof blocker.nextRow === "number" && typeof blocker.nextCol === "number") {
+          ids.add(`${blocker.nextRow}-${blocker.nextCol}`);
+        }
+      }
+      return ids;
+    }
+
+    /**
+     * Verifies via time-expanded BFS across the combined patrol period
      * that the player can always reach Destination from Start without stepping on a blocker.
      * @param {object} boardGrid
      * @returns {boolean}
@@ -277,8 +378,11 @@
       const start = boardGrid.start;
       const goal = boardGrid.destination;
 
-      // Cycle period is LCM of track lengths (all tracks are length 2 -> period 2, max 12 ticks).
-      const cycleLen = 6;
+      let cycleLen = 2;
+      for (const blocker of this.blockers) {
+        cycleLen = lcm(cycleLen, Math.max(1, blocker.sequence.length));
+      }
+
       const startTile = boardGrid.getTile(start.row, start.col);
       const goalTile = boardGrid.getTile(goal.row, goal.col);
       if (
@@ -292,8 +396,8 @@
 
       const isBlockedAtTick = (row, col, tickMod) => {
         for (const blocker of this.blockers) {
-          const len = blocker.track.length;
-          const pos = blocker.track[(tickMod + blocker.phaseOffset) % len];
+          const len = blocker.sequence.length;
+          const pos = blocker.sequence[(tickMod + blocker.phaseOffset) % len];
           if (pos.row === row && pos.col === col) {
             return true;
           }
@@ -312,7 +416,6 @@
         }
 
         const nextTick = (curr.tick + 1) % cycleLen;
-        // Option 1: Wait 1 beat on current safe tile
         if (!isBlockedAtTick(curr.row, curr.col, nextTick)) {
           const waitKey = `${curr.row}-${curr.col}-${nextTick}`;
           if (!visited.has(waitKey)) {
@@ -321,7 +424,6 @@
           }
         }
 
-        // Option 2: Move to an orthogonal safe neighbor not occupied by a blocker at nextTick
         for (const neighbor of boardGrid.getNeighbors(curr.row, curr.col)) {
           if (
             neighbor.type === TILE_TYPES.SAFE &&

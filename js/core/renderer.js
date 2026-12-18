@@ -50,6 +50,9 @@
      * @param {{
      *   showSafePathTrace?: boolean,
      *   validTileIds?: Set<string>,
+     *   movableTileIds?: Set<string>,
+     *   blockedTileIds?: Set<string>,
+     *   incomingBlockerIds?: Set<string>,
      *   hoveredTileId?: string|null,
      *   currentPos?: { row: number, col: number }|null,
      *   playerCharacter?: object|null,
@@ -191,9 +194,10 @@
       const hasGuideBanner = Boolean(
         boardGrid.level.isTutorial ||
           (boardGrid.level.blockerCount || 0) > 0 ||
-          boardGrid.level.id === 3
+          boardGrid.level.id === 3 ||
+          boardGrid.level.id === 4
       );
-      const topReserve = hasGuideBanner ? 74 : 42;
+      const topReserve = hasGuideBanner ? 92 : 42;
       const bottomReserve = 48;
 
       const availW = Math.max(160, width - outerPadX * 2);
@@ -516,6 +520,9 @@
       const { tileSize, gap, gridX, gridY } = layout;
       const radius = Math.max(5, Math.min(14, Math.round(tileSize * 0.16)));
       const validTileIds = renderOptions.validTileIds || null;
+      const movableTileIds = renderOptions.movableTileIds || null;
+      const blockedTileIds = renderOptions.blockedTileIds || null;
+      const incomingBlockerIds = renderOptions.incomingBlockerIds || null;
       const hoveredTileId = renderOptions.hoveredTileId || null;
       const currentPos = renderOptions.currentPos || null;
       const timeMs = typeof renderOptions.timeMs === "number" ? renderOptions.timeMs : 0;
@@ -524,14 +531,23 @@
         const x = gridX + tile.col * (tileSize + gap);
         const y = gridY + tile.row * (tileSize + gap);
         const isValidNext = Boolean(validTileIds && validTileIds.has(tile.id));
+        const isMovable = Boolean(movableTileIds && movableTileIds.has(tile.id));
+        const isBlockerOccupied = Boolean(blockedTileIds && blockedTileIds.has(tile.id));
+        const isBlockerIncoming = Boolean(
+          incomingBlockerIds && incomingBlockerIds.has(tile.id)
+        );
         const isHovered = hoveredTileId === tile.id;
         const isCurrent = Boolean(
           currentPos && currentPos.row === tile.row && currentPos.col === tile.col
         );
         this._drawFloorTile(x, y, tileSize, radius, tile, {
           isValidNext,
+          isMovable,
+          isBlockerOccupied,
+          isBlockerIncoming,
           isHovered,
           isCurrent,
+          currentPos,
           timeMs,
         });
       });
@@ -608,31 +624,29 @@
 
       ctx.save();
 
-      // 1. Draw subtle patrol tracks so players can predict each blocker's route.
+      // 1. Draw subtle multi-point patrol tracks so players can predict each blocker's route.
       for (const blocker of blockers) {
         if (!blocker.track || blocker.track.length < 2) continue;
-        const p0 = {
-          x: gridX + blocker.track[0].col * stride + tileSize / 2,
-          y: gridY + blocker.track[0].row * stride + tileSize / 2,
-        };
-        const p1 = {
-          x: gridX + blocker.track[1].col * stride + tileSize / 2,
-          y: gridY + blocker.track[1].row * stride + tileSize / 2,
-        };
+        const pts = blocker.track.map((node) => ({
+          x: gridX + node.col * stride + tileSize / 2,
+          y: gridY + node.row * stride + tileSize / 2,
+        }));
 
         ctx.beginPath();
-        ctx.moveTo(p0.x, p0.y);
-        ctx.lineTo(p1.x, p1.y);
+        ctx.moveTo(pts[0].x, pts[0].y);
+        for (let i = 1; i < pts.length; i += 1) {
+          ctx.lineTo(pts[i].x, pts[i].y);
+        }
         ctx.lineWidth = Math.max(2, tileSize * 0.05);
         ctx.setLineDash([4, 4]);
-        ctx.strokeStyle = "rgba(251, 146, 60, 0.38)";
+        ctx.strokeStyle = "rgba(251, 146, 60, 0.44)";
         ctx.stroke();
         ctx.setLineDash([]);
 
-        for (const pt of [p0, p1]) {
+        for (const pt of pts) {
           ctx.beginPath();
           ctx.arc(pt.x, pt.y, Math.max(3, tileSize * 0.07), 0, Math.PI * 2);
-          ctx.fillStyle = "rgba(251, 146, 60, 0.35)";
+          ctx.fillStyle = "rgba(251, 146, 60, 0.4)";
           ctx.fill();
         }
       }
@@ -823,6 +837,59 @@
       ctx.lineWidth = borderWidth;
       ctx.strokeStyle = borderColor;
       ctx.stroke();
+
+      // Clear visual indicator on tiles currently occupied by or receiving a blocker
+      if (flags.isBlockerOccupied) {
+        ctx.save();
+        traceRoundedRect(ctx, x + 2, y + 2, size - 4, size - 4, Math.max(3, radius - 2));
+        ctx.fillStyle = "rgba(249, 115, 22, 0.18)";
+        ctx.fill();
+        ctx.lineWidth = 2;
+        ctx.setLineDash([5, 3]);
+        ctx.strokeStyle = "rgba(251, 146, 60, 0.85)";
+        ctx.stroke();
+        ctx.restore();
+      } else if (flags.isBlockerIncoming && !flags.isCurrent) {
+        ctx.save();
+        traceRoundedRect(ctx, x + 3, y + 3, size - 6, size - 6, Math.max(3, radius - 3));
+        ctx.lineWidth = 1.4;
+        ctx.setLineDash([3, 4]);
+        ctx.strokeStyle = "rgba(251, 146, 60, 0.5)";
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Directional open-move indicator showing where the player can currently step
+      if (flags.isMovable && flags.currentPos) {
+        const dr = tile.row - flags.currentPos.row;
+        const dc = tile.col - flags.currentPos.col;
+        const pulseMove = 0.55 + 0.45 * Math.sin(((flags.timeMs || 0) / 1000) * 4.2);
+        const arrowX = x + size / 2 - dc * (size * 0.34);
+        const arrowY = y + size / 2 - dr * (size * 0.34);
+        const arrowSize = Math.max(3.5, Math.min(6, size * 0.095));
+
+        ctx.save();
+        if (tile.state === TileMemory.TILE_STATES.VISITED) {
+          traceRoundedRect(ctx, x + 2, y + 2, size - 4, size - 4, Math.max(3, radius - 2));
+          ctx.lineWidth = flags.isHovered ? 2.2 : 1.5;
+          ctx.strokeStyle = flags.isHovered
+            ? "#67e8f9"
+            : `rgba(103, 232, 249, ${(0.45 * pulseMove).toFixed(3)})`;
+          ctx.stroke();
+        }
+        ctx.fillStyle = flags.isHovered
+          ? "#67e8f9"
+          : `rgba(103, 232, 249, ${(0.65 + 0.25 * pulseMove).toFixed(3)})`;
+        ctx.beginPath();
+        ctx.translate(arrowX, arrowY);
+        ctx.rotate(Math.atan2(dr, dc));
+        ctx.moveTo(arrowSize, 0);
+        ctx.lineTo(-arrowSize * 0.6, -arrowSize * 0.72);
+        ctx.lineTo(-arrowSize * 0.6, arrowSize * 0.72);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
 
       // Crisp inner bevel highlight
       const inset = Math.max(3, Math.round(size * 0.08));

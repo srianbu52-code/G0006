@@ -621,11 +621,11 @@ body {
 /* First-Attempt Tutorial Banner */
 .tutorial-banner {
   position: absolute;
-  top: 12px;
+  top: 10px;
   left: 50%;
   transform: translateX(-50%);
-  width: min(calc(100% - 24px), 620px);
-  padding: 8px 14px;
+  width: min(calc(100% - 24px), 700px);
+  padding: 7px 14px;
   border-radius: 14px;
   background: rgba(12, 24, 38, 0.9);
   border: 1px solid rgba(52, 211, 153, 0.45);

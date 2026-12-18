@@ -503,7 +503,7 @@
       this.hoveredTileId = null;
       this.playerCharacter.placeAt(this.boardGrid.start.row, this.boardGrid.start.col);
       this.hudManager.updateActiveLevel(this.activeLevel);
-      if (!this.activeLevel.isTutorial && (this.activeLevel.blockerCount || 0) === 0 && this.activeLevel.id !== 3) {
+      if (!this.activeLevel.isTutorial && (this.activeLevel.blockerCount || 0) === 0 && this.activeLevel.id !== 3 && this.activeLevel.id !== 4) {
         this.hudManager.updateTutorialHint(false);
       }
       this.hudManager.showGameScreen();
@@ -571,7 +571,7 @@
       if (this.levelTimer) {
         this.levelTimer.reset(this.activeLevel.timeLimitSec);
       }
-      if (!this.activeLevel.isTutorial && (this.activeLevel.blockerCount || 0) === 0 && this.activeLevel.id !== 3) {
+      if (!this.activeLevel.isTutorial && (this.activeLevel.blockerCount || 0) === 0 && this.activeLevel.id !== 3 && this.activeLevel.id !== 4) {
         this.hudManager.updateTutorialHint(false);
       }
 
@@ -618,7 +618,7 @@
       if (this.levelTimer) {
         this.levelTimer.reset(this.activeLevel.timeLimitSec);
       }
-      if (!this.activeLevel.isTutorial && (this.activeLevel.blockerCount || 0) === 0 && this.activeLevel.id !== 3) {
+      if (!this.activeLevel.isTutorial && (this.activeLevel.blockerCount || 0) === 0 && this.activeLevel.id !== 3 && this.activeLevel.id !== 4) {
         this.hudManager.updateTutorialHint(false);
       }
 
@@ -668,6 +668,24 @@
 
       if (!showTutorial && !hasBlockers && !isTimedIntro) {
         this.hudManager.updateTutorialHint(false);
+        return;
+      }
+
+      if (this.activeLevel.id === 4) {
+        let l4Msg = `Dynamic Blockers (${this.activeLevel.timeLimitSec}s): Watch 3-tile sweeps — cyan arrows show open moves.`;
+        if (result && result.outcome === "goal") {
+          l4Msg = "Outstanding focus! You mastered the changing blocker patterns.";
+        } else if (result && result.outcome === "trap") {
+          l4Msg = "Hidden trap triggered! Click Retry Level to try again.";
+        } else if (phase === GAME_PHASES.PREVIEW) {
+          l4Msg = `Memorize the longer route (${(this.activeLevel.previewMs / 1000).toFixed(1)}s) — 3 blockers sweep along dashed lanes!`;
+        } else if (phase === GAME_PHASES.COUNTDOWN) {
+          l4Msg = `Get ready! Track the changing blocker lanes (${this.activeLevel.timeLimitSec}s timer).`;
+        }
+        this.hudManager.updateTutorialHint(true, l4Msg, {
+          badge: "3 Blockers",
+          variant: "blocker",
+        });
         return;
       }
 
@@ -762,6 +780,13 @@
           showSafePathTrace: isPreview,
           validTileIds: isActive
             ? this.tileInteraction.getValidNextTileIds(this.boardGrid, this.blockerSystem)
+            : null,
+          movableTileIds: isActive
+            ? this.tileInteraction.getMovableTileIds(this.boardGrid, this.blockerSystem)
+            : null,
+          blockedTileIds: this.blockerSystem ? this.blockerSystem.getBlockedTileIds() : null,
+          incomingBlockerIds: this.blockerSystem
+            ? this.blockerSystem.getIncomingTileIds()
             : null,
           hoveredTileId: isActive ? this.hoveredTileId : null,
           currentPos: isActive ? this.tileInteraction.currentPos : null,
