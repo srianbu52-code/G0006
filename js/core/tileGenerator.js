@@ -62,6 +62,30 @@
   }
 
   /**
+   * Counts the number of 90-degree direction turns along an orthogonal grid path.
+   * @param {Array<{ row: number, col: number }>} path
+   * @returns {number}
+   */
+  function countPathTurns(path) {
+    if (!path || path.length < 3) {
+      return 0;
+    }
+    let turns = 0;
+    let prevDr = path[1].row - path[0].row;
+    let prevDc = path[1].col - path[0].col;
+    for (let i = 2; i < path.length; i += 1) {
+      const dr = path[i].row - path[i - 1].row;
+      const dc = path[i].col - path[i - 1].col;
+      if (dr !== prevDr || dc !== prevDc) {
+        turns += 1;
+        prevDr = dr;
+        prevDc = dc;
+      }
+    }
+    return turns;
+  }
+
+  /**
    * Generates a guaranteed valid safe path from Start to Destination and populates
    * internal SAFE and TRAP tile classifications while keeping all tiles hidden.
    */
@@ -90,9 +114,13 @@
         1;
 
       const safeBudget = Math.max(minPathLen, metrics.safeCount);
-      const path = boardGrid.level.isTutorial
-        ? this._buildTutorialPath(boardGrid)
-        : this._buildGuaranteedPath(boardGrid, safeBudget);
+      let path;
+      if (boardGrid.level.isTutorial) {
+        path = this._buildTutorialPath(boardGrid);
+      } else {
+        const minTurns = boardGrid.level.minPathTurns || 0;
+        path = this._buildPathWithMinTurns(boardGrid, safeBudget, minTurns);
+      }
 
       const pathIds = new Set();
       for (const step of path) {
@@ -123,6 +151,37 @@
       }
 
       return boardGrid;
+    }
+
+    /**
+     * Generates a valid safe path meeting at least minTurns direction changes
+     * when the grid dimensions allow it, keeping Level 2+ routes engaging.
+     * @param {object} boardGrid
+     * @param {number} safeBudget
+     * @param {number} minTurns
+     * @returns {Array<{ row: number, col: number }>}
+     */
+    _buildPathWithMinTurns(boardGrid, safeBudget, minTurns) {
+      let bestPath = this._buildGuaranteedPath(boardGrid, safeBudget);
+      let bestTurns = countPathTurns(bestPath);
+
+      if (bestTurns >= minTurns || boardGrid.rows < 2 || boardGrid.cols < 2) {
+        return bestPath;
+      }
+
+      for (let attempt = 0; attempt < 18; attempt += 1) {
+        const candidate = this._buildGuaranteedPath(boardGrid, safeBudget);
+        const turns = countPathTurns(candidate);
+        if (turns > bestTurns) {
+          bestPath = candidate;
+          bestTurns = turns;
+        }
+        if (bestTurns >= minTurns) {
+          return bestPath;
+        }
+      }
+
+      return bestPath;
     }
 
     /**

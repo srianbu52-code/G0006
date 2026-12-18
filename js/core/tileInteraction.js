@@ -79,10 +79,12 @@
 
     /**
      * Returns unvisited orthogonal neighbor tile IDs from currentPos for visual hints.
+     * Excludes tiles currently occupied by moving blockers when blockerSystem is provided.
      * @param {object} boardGrid
+     * @param {object|null} [blockerSystem]
      * @returns {Set<string>}
      */
-    getValidNextTileIds(boardGrid) {
+    getValidNextTileIds(boardGrid, blockerSystem = null) {
       const validIds = new Set();
       if (!boardGrid || this.status !== ATTEMPT_STATUS.PLAYING || !this.currentPos) {
         return validIds;
@@ -90,7 +92,10 @@
 
       const { TILE_STATES } = TileMemory;
       for (const neighbor of boardGrid.getNeighbors(this.currentPos.row, this.currentPos.col)) {
-        if (neighbor.state === TILE_STATES.DEFAULT) {
+        if (
+          neighbor.state === TILE_STATES.DEFAULT &&
+          (!blockerSystem || !blockerSystem.isTileBlocked(neighbor.row, neighbor.col))
+        ) {
           validIds.add(neighbor.id);
         }
       }
@@ -110,6 +115,7 @@
      * @param {string} currentPhase
      * @param {number} [nowMs]
      * @param {boolean} [isAnimating]
+     * @param {boolean} [isTileBlocked]
      * @returns {{ accepted: boolean, reason?: string, outcome?: string, tile?: object }}
      */
     selectTile(
@@ -117,7 +123,8 @@
       boardGrid,
       currentPhase,
       nowMs = performance.now(),
-      isAnimating = false
+      isAnimating = false,
+      isTileBlocked = false
     ) {
       const { GAME_PHASES, TILE_STATES } = TileMemory;
 
@@ -149,6 +156,11 @@
       // Enforce strict grid movement: only 1-step orthogonal neighbor from currentPos.
       if (!this.isOrthogonalNeighbor(tile)) {
         return { accepted: false, reason: "not-adjacent", tile };
+      }
+
+      // Prevent stepping onto a tile currently occupied by a moving blocker.
+      if (isTileBlocked) {
+        return { accepted: false, reason: "blocked", tile };
       }
 
       // Prevent stepping onto an already-triggered trap.

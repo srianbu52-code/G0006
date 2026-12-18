@@ -5,8 +5,8 @@
 
   /**
    * Five prepared levels with progressively larger floor-tile grids,
-   * planned safe/trap tile counts, shorter preview windows, and time budgets.
-   * Level 1 is a relaxed beginner tutorial with no timer and a long preview.
+   * planned safe/trap tile counts, optional moving blockers, preview windows, and time budgets.
+   * Level 1 is an untimed beginner tutorial; Level 2 introduces predictable moving blockers.
    */
   const LEVELS = Object.freeze([
     Object.freeze({
@@ -18,6 +18,8 @@
       rows: 2,
       cols: 3,
       trapCount: 2,
+      blockerCount: 0,
+      minPathTurns: 1,
       previewMs: 4000,
       timeLimitSec: null,
       accentColor: "#34d399",
@@ -25,13 +27,15 @@
     Object.freeze({
       id: 2,
       name: "Steady Pace",
-      difficulty: "Normal",
+      difficulty: "Easy",
       difficultyKey: "normal",
       isTutorial: false,
       rows: 3,
       cols: 4,
       trapCount: 4,
-      previewMs: 2200,
+      blockerCount: 2,
+      minPathTurns: 2,
+      previewMs: 3000,
       timeLimitSec: 60,
       accentColor: "#22d3ee",
     }),
@@ -44,6 +48,8 @@
       rows: 4,
       cols: 4,
       trapCount: 6,
+      blockerCount: 0,
+      minPathTurns: 2,
       previewMs: 1800,
       timeLimitSec: 75,
       accentColor: "#fbbf24",
@@ -57,6 +63,8 @@
       rows: 4,
       cols: 5,
       trapCount: 8,
+      blockerCount: 0,
+      minPathTurns: 2,
       previewMs: 1500,
       timeLimitSec: 90,
       accentColor: "#fb923c",
@@ -70,6 +78,8 @@
       rows: 6,
       cols: 6,
       trapCount: 15,
+      blockerCount: 0,
+      minPathTurns: 3,
       previewMs: 1200,
       timeLimitSec: 120,
       accentColor: "#fb7185",
@@ -77,9 +87,9 @@
   ]);
 
   /**
-   * Returns total tiles and planned safe/trap counts for a level config.
+   * Returns total tiles and planned safe/trap/blocker counts for a level config.
    * @param {object} level
-   * @returns {{ totalTiles: number, safeCount: number, trapCount: number }}
+   * @returns {{ totalTiles: number, safeCount: number, trapCount: number, blockerCount: number }}
    */
   function getLevelMetrics(level) {
     const totalTiles = level.rows * level.cols;
@@ -88,6 +98,7 @@
       totalTiles,
       safeCount: totalTiles - trapCount,
       trapCount,
+      blockerCount: Math.max(0, level.blockerCount || 0),
     };
   }
 

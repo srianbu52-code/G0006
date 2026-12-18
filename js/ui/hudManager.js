@@ -71,6 +71,7 @@
         countdownOverlay: document.getElementById("countdown-overlay"),
         countdownNumber: document.getElementById("countdown-number"),
         tutorialBanner: document.getElementById("tutorial-banner"),
+        tutorialPill: document.getElementById("tutorial-pill"),
         tutorialText: document.getElementById("tutorial-text"),
         gameOverOverlay: document.getElementById("gameover-overlay"),
         gameOverMessage: document.getElementById("gameover-message"),
@@ -125,7 +126,7 @@
       this._sidebarButtons.clear();
 
       this.levels.forEach((level) => {
-        const { totalTiles } = this.getLevelMetrics(level);
+        const { totalTiles, blockerCount } = this.getLevelMetrics(level);
 
         const button = document.createElement("button");
         button.type = "button";
@@ -143,7 +144,10 @@
 
         const sub = document.createElement("span");
         sub.className = "level-item-sub";
-        sub.textContent = `${level.rows} × ${level.cols} • ${totalTiles} Tiles`;
+        sub.textContent =
+          blockerCount > 0
+            ? `${level.rows} × ${level.cols} • ${blockerCount} Blockers`
+            : `${level.rows} × ${level.cols} • ${totalTiles} Tiles`;
 
         main.appendChild(title);
         main.appendChild(sub);
@@ -180,7 +184,7 @@
       this._modalCards.clear();
 
       this.levels.forEach((level) => {
-        const { totalTiles, safeCount, trapCount } = this.getLevelMetrics(level);
+        const { totalTiles, safeCount, trapCount, blockerCount } = this.getLevelMetrics(level);
 
         const card = document.createElement("button");
         card.type = "button";
@@ -205,7 +209,8 @@
         meta.className = "modal-level-meta";
         const timeText =
           level.timeLimitSec == null ? "No Timer" : `${level.timeLimitSec}s`;
-        meta.textContent = `${level.rows} × ${level.cols} (${totalTiles} tiles) • ${safeCount} Safe / ${trapCount} Traps • ${timeText}`;
+        const blockerText = blockerCount > 0 ? ` • ${blockerCount} Blockers` : "";
+        meta.textContent = `${level.rows} × ${level.cols} (${totalTiles} tiles) • ${safeCount} Safe / ${trapCount} Traps${blockerText} • ${timeText}`;
 
         card.appendChild(top);
         card.appendChild(meta);
@@ -543,7 +548,7 @@
      * @param {object} level
      */
     updateActiveLevel(level) {
-      const { totalTiles, safeCount, trapCount } = this.getLevelMetrics(level);
+      const { totalTiles, safeCount, trapCount, blockerCount } = this.getLevelMetrics(level);
       const totalLevels = this.levels.length;
 
       this.hideOutcomeOverlays();
@@ -583,7 +588,10 @@
         this.elements.specGrid.textContent = `${level.rows} × ${level.cols} (${totalTiles} tiles)`;
       }
       if (this.elements.specPairs) {
-        this.elements.specPairs.textContent = `${safeCount} safe • ${trapCount} traps`;
+        this.elements.specPairs.textContent =
+          blockerCount > 0
+            ? `${safeCount} safe • ${trapCount} traps • ${blockerCount} blockers`
+            : `${safeCount} safe • ${trapCount} traps`;
       }
       if (this.elements.specPreview) {
         this.elements.specPreview.textContent = `${(level.previewMs / 1000).toFixed(1)}s`;
@@ -683,6 +691,9 @@
           this.elements.boardStatusText.textContent =
             "Danger! Trap triggered — Game Over";
         }
+      } else if (result.reason === "blocked") {
+        this.elements.boardStatusText.textContent =
+          "Tile occupied by a moving blocker — wait for it to move!";
       } else if (result.reason === "not-adjacent") {
         this.elements.boardStatusText.textContent =
           "Move 1 tile up, down, left, or right (no diagonals or skipping)";
@@ -690,14 +701,25 @@
     }
 
     /**
-     * Shows or hides the first-attempt tutorial instruction banner.
+     * Shows or hides the level guidance banner (Tutorial or Moving Blockers).
      * @param {boolean} visible
      * @param {string} [message]
+     * @param {{ badge?: string, variant?: "tutorial"|"blocker" }} [options]
      */
-    updateTutorialHint(visible, message = "") {
+    updateTutorialHint(visible, message = "", options = {}) {
       if (!this.elements.tutorialBanner) return;
+      const isBlocker = options.variant === "blocker";
+
       this.elements.tutorialBanner.classList.toggle("is-hidden", !visible);
+      this.elements.tutorialBanner.classList.toggle("is-blocker", isBlocker);
       this.elements.tutorialBanner.setAttribute("aria-hidden", visible ? "false" : "true");
+
+      if (this.elements.tutorialPill) {
+        this.elements.tutorialPill.classList.toggle("is-blocker", isBlocker);
+        this.elements.tutorialPill.textContent =
+          options.badge || (isBlocker ? "Blockers" : "Tutorial");
+      }
+
       if (visible && message && this.elements.tutorialText) {
         this.elements.tutorialText.textContent = message;
       }

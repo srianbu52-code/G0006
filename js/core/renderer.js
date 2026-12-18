@@ -53,6 +53,7 @@
      *   hoveredTileId?: string|null,
      *   currentPos?: { row: number, col: number }|null,
      *   playerCharacter?: object|null,
+     *   blockers?: Array<object>|null,
      *   timeMs?: number,
      *   celebrationElapsedMs?: number|null
      * }} [renderOptions]
@@ -78,6 +79,10 @@
 
       if (renderOptions.showSafePathTrace) {
         this._drawSafePathTrace(layout, boardGrid);
+      }
+
+      if (Array.isArray(renderOptions.blockers) && renderOptions.blockers.length > 0) {
+        this._drawBlockers(layout, renderOptions.blockers, renderOptions.timeMs || 0);
       }
 
       if (renderOptions.playerCharacter) {
@@ -183,7 +188,10 @@
       const isHorizontal = width >= height * 0.92 || width >= 540;
 
       const outerPadX = Math.max(14, Math.round(width * 0.035));
-      const topReserve = boardGrid.level.isTutorial ? 74 : 42;
+      const hasGuideBanner = Boolean(
+        boardGrid.level.isTutorial || (boardGrid.level.blockerCount || 0) > 0
+      );
+      const topReserve = hasGuideBanner ? 74 : 42;
       const bottomReserve = 48;
 
       const availW = Math.max(160, width - outerPadX * 2);
@@ -581,6 +589,104 @@
         }
         ctx.fill();
       }
+      ctx.restore();
+    }
+
+    /**
+     * Renders predictable patrol track markers and animated moving blockers.
+     * @param {object} layout
+     * @param {Array<object>} blockers
+     * @param {number} timeMs
+     */
+    _drawBlockers(layout, blockers, timeMs) {
+      const ctx = this.ctx;
+      const { gridX, gridY, tileSize, gap } = layout;
+      const stride = tileSize + gap;
+      const pulse = 0.5 + 0.5 * Math.sin((timeMs / 1000) * 4.5);
+
+      ctx.save();
+
+      // 1. Draw subtle patrol tracks so players can predict each blocker's route.
+      for (const blocker of blockers) {
+        if (!blocker.track || blocker.track.length < 2) continue;
+        const p0 = {
+          x: gridX + blocker.track[0].col * stride + tileSize / 2,
+          y: gridY + blocker.track[0].row * stride + tileSize / 2,
+        };
+        const p1 = {
+          x: gridX + blocker.track[1].col * stride + tileSize / 2,
+          y: gridY + blocker.track[1].row * stride + tileSize / 2,
+        };
+
+        ctx.beginPath();
+        ctx.moveTo(p0.x, p0.y);
+        ctx.lineTo(p1.x, p1.y);
+        ctx.lineWidth = Math.max(2, tileSize * 0.05);
+        ctx.setLineDash([4, 4]);
+        ctx.strokeStyle = "rgba(251, 146, 60, 0.38)";
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        for (const pt of [p0, p1]) {
+          ctx.beginPath();
+          ctx.arc(pt.x, pt.y, Math.max(3, tileSize * 0.07), 0, Math.PI * 2);
+          ctx.fillStyle = "rgba(251, 146, 60, 0.35)";
+          ctx.fill();
+        }
+      }
+
+      // 2. Draw each moving blocker shield centered on its visual tile coordinates.
+      for (const blocker of blockers) {
+        const cx = gridX + blocker.visualCol * stride + tileSize / 2;
+        const cy = gridY + blocker.visualRow * stride + tileSize / 2;
+        const size = Math.max(18, tileSize * 0.56);
+        const half = size / 2;
+        const r = Math.max(5, size * 0.24);
+
+        ctx.save();
+        ctx.shadowColor = `rgba(251, 146, 60, ${(0.35 + pulse * 0.25).toFixed(3)})`;
+        ctx.shadowBlur = 14;
+        traceRoundedRect(ctx, cx - half, cy - half, size, size, r);
+        const grad = ctx.createLinearGradient(cx - half, cy - half, cx + half, cy + half);
+        grad.addColorStop(0, "#f97316");
+        grad.addColorStop(1, "#c2410c");
+        ctx.fillStyle = grad;
+        ctx.fill();
+        ctx.restore();
+
+        traceRoundedRect(ctx, cx - half, cy - half, size, size, r);
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = "#fed7aa";
+        ctx.stroke();
+
+        // Inner barrier bars
+        ctx.strokeStyle = "rgba(255, 247, 237, 0.9)";
+        ctx.lineWidth = Math.max(2, size * 0.09);
+        ctx.lineCap = "round";
+        const barW = size * 0.26;
+        ctx.beginPath();
+        ctx.moveTo(cx - barW, cy - barW * 0.55);
+        ctx.lineTo(cx + barW, cy - barW * 0.55);
+        ctx.moveTo(cx - barW, cy + barW * 0.55);
+        ctx.lineTo(cx + barW, cy + barW * 0.55);
+        ctx.stroke();
+
+        // Subtle next-direction indicator chevron when stationary
+        if (!blocker.isSliding && typeof blocker.nextRow === "number") {
+          const dr = Math.sign(blocker.nextRow - Math.round(blocker.visualRow));
+          const dc = Math.sign(blocker.nextCol - Math.round(blocker.visualCol));
+          if (dr !== 0 || dc !== 0) {
+            const tipDist = half + Math.max(4, tileSize * 0.09);
+            const tx = cx + dc * tipDist;
+            const ty = cy + dr * tipDist;
+            ctx.fillStyle = "#fdba74";
+            ctx.beginPath();
+            ctx.arc(tx, ty, Math.max(2.2, tileSize * 0.045), 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+      }
+
       ctx.restore();
     }
 

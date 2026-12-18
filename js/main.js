@@ -23,6 +23,7 @@
       this.isTutorialFirstAttempt = this.highestUnlockedLevel === 1;
       this.activeLevel = TileMemory.getLevelById(1);
       this.tileGenerator = new TileMemory.TileGenerator();
+      this.blockerSystem = new TileMemory.BlockerSystem();
       this.boardGrid = this._createPopulatedBoard(this.activeLevel);
       this.tileInteraction = new TileMemory.TileInteraction();
       this.playerCharacter = new TileMemory.PlayerCharacter();
@@ -95,7 +96,11 @@
      */
     _createPopulatedBoard(level) {
       const board = new TileMemory.BoardGrid(level);
-      return this.tileGenerator.populateBoard(board);
+      this.tileGenerator.populateBoard(board);
+      if (this.blockerSystem) {
+        this.blockerSystem.generateForBoard(board);
+      }
+      return board;
     }
 
     /**
@@ -236,12 +241,16 @@
      */
     _attemptMoveToTile(tile, canvas) {
       const nowMs = performance.now();
+      const isTileBlocked = Boolean(
+        tile && this.blockerSystem && this.blockerSystem.isTileBlocked(tile.row, tile.col)
+      );
       const result = this.tileInteraction.selectTile(
         tile,
         this.boardGrid,
         this.previewController.phase,
         nowMs,
-        this.playerCharacter.isMoving()
+        this.playerCharacter.isMoving(),
+        isTileBlocked
       );
 
       this.hudManager.updateInteractionFeedback(
@@ -277,6 +286,9 @@
      */
     _handleTrapTriggered() {
       this._clearOutcomeTimer();
+      if (this.blockerSystem) {
+        this.blockerSystem.stop();
+      }
       const stats = {
         score: this.tileInteraction.score,
         moves: this.tileInteraction.moves,
@@ -298,6 +310,9 @@
      */
     _handleDestinationReached(nowMs) {
       this._clearOutcomeTimer();
+      if (this.blockerSystem) {
+        this.blockerSystem.stop();
+      }
       this._celebrationStartMs = nowMs;
 
       const totalLevels = TileMemory.LEVELS.length;
@@ -373,9 +388,13 @@
      */
     _updateHoverCursor(canvas, tile) {
       const { ATTEMPT_STATUS } = TileMemory;
+      const isBlocked = Boolean(
+        tile && this.blockerSystem && this.blockerSystem.isTileBlocked(tile.row, tile.col)
+      );
       const canSelect =
         this.tileInteraction.status === ATTEMPT_STATUS.PLAYING &&
         !this.playerCharacter.isMoving() &&
+        !isBlocked &&
         this.tileInteraction.isOrthogonalNeighbor(tile);
 
       if (canvas) {
@@ -404,6 +423,9 @@
         }
         const nowMs = performance.now();
         this.playerCharacter.update(nowMs);
+        if (this.blockerSystem) {
+          this.blockerSystem.update(nowMs, this.tileInteraction.currentPos);
+        }
         this.render(nowMs);
         this._animRafId = global.requestAnimationFrame(tick);
       };
@@ -443,6 +465,7 @@
         if (this.canvasManager) {
           this.canvasManager.resize();
         }
+        this.blockerSystem.start();
         this.previewController.start(this.boardGrid);
         this._startRenderLoop();
       });
@@ -458,6 +481,9 @@
       this.hoveredTileId = null;
       this.tileInteraction.reset();
       this._stopRenderLoop();
+      if (this.blockerSystem) {
+        this.blockerSystem.stop();
+      }
       if (this.previewController) {
         this.previewController.stop();
       }
@@ -492,6 +518,7 @@
       }
 
       if (this.currentScreen === "game") {
+        this.blockerSystem.start();
         this.previewController.start(this.boardGrid);
       }
       return true;
@@ -532,6 +559,7 @@
       }
 
       if (this.currentScreen === "game") {
+        this.blockerSystem.start();
         this.previewController.start(this.boardGrid);
       }
     }
@@ -556,20 +584,43 @@
     }
 
     /**
-     * Displays step-by-step beginner instructions during the first tutorial attempt.
+     * Displays step-by-step beginner instructions during the Level 1 tutorial
+     * and explains predictable moving blockers on levels that feature them.
      * @param {string} phase
      * @param {{ outcome?: string }} [result]
      */
     _syncTutorialHint(phase, result) {
       if (!this.hudManager) return;
 
-      const showBanner = Boolean(this.activeLevel.isTutorial && this.isTutorialFirstAttempt);
-      if (!showBanner) {
+      const { GAME_PHASES } = TileMemory;
+      const hasBlockers = (this.activeLevel.blockerCount || 0) > 0;
+      const showTutorial = Boolean(this.activeLevel.isTutorial && this.isTutorialFirstAttempt);
+
+      if (!showTutorial && !hasBlockers) {
         this.hudManager.updateTutorialHint(false);
         return;
       }
 
-      const { GAME_PHASES } = TileMemory;
+      if (hasBlockers) {
+        let blockerMsg =
+          "Orange blockers patrol back and forth predictably. Wait for a tile to clear before stepping!";
+        if (result && result.outcome === "goal") {
+          blockerMsg = "Great timing! You cleared the blockers and reached GOAL.";
+        } else if (result && result.outcome === "trap") {
+          blockerMsg = "Watch out for hidden traps! Click Retry Level to try again.";
+        } else if (phase === GAME_PHASES.PREVIEW) {
+          blockerMsg =
+            "Memorize the green route! Orange blockers slide along dashed lanes — they pause at each tile.";
+        } else if (phase === GAME_PHASES.COUNTDOWN) {
+          blockerMsg = "Watch the blockers' patrol rhythm and get ready to move!";
+        }
+        this.hudManager.updateTutorialHint(true, blockerMsg, {
+          badge: "Blockers",
+          variant: "blocker",
+        });
+        return;
+      }
+
       let message = "Watch and memorize the glowing green path to the golden GOAL tile.";
 
       if (result && result.outcome === "trap") {
@@ -591,11 +642,14 @@
         }
       }
 
-      this.hudManager.updateTutorialHint(true, message);
+      this.hudManager.updateTutorialHint(true, message, {
+        badge: "Tutorial",
+        variant: "tutorial",
+      });
     }
 
     /**
-     * Draws the current BoardGrid, player character, and celebration particles.
+     * Draws the current BoardGrid, moving blockers, player character, and celebration particles.
      * @param {number} [timeMs]
      */
     render(timeMs = performance.now()) {
@@ -619,11 +673,12 @@
         {
           showSafePathTrace: isPreview,
           validTileIds: isActive
-            ? this.tileInteraction.getValidNextTileIds(this.boardGrid)
+            ? this.tileInteraction.getValidNextTileIds(this.boardGrid, this.blockerSystem)
             : null,
           hoveredTileId: isActive ? this.hoveredTileId : null,
           currentPos: isActive ? this.tileInteraction.currentPos : null,
           playerCharacter: this.playerCharacter,
+          blockers: this.blockerSystem ? this.blockerSystem.getBlockers() : null,
           timeMs,
           celebrationElapsedMs,
         }

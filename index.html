@@ -134,9 +134,9 @@
         <div class="canvas-wrapper" id="canvas-wrapper">
           <canvas id="game-canvas" aria-label="Tile Memory game board"></canvas>
 
-          <!-- Beginner Tutorial Guidance Banner (First Attempt) -->
+          <!-- Level Guidance Banner (Tutorial / Blockers) -->
           <div class="tutorial-banner is-hidden" id="tutorial-banner" role="status" aria-live="polite" aria-hidden="true">
-            <span class="tutorial-pill">Tutorial</span>
+            <span class="tutorial-pill" id="tutorial-pill">Tutorial</span>
             <span class="tutorial-text" id="tutorial-text">
               Watch and memorize the glowing green path to the golden GOAL tile.
             </span>
@@ -311,8 +311,8 @@
         <li class="howto-item">
           <span class="howto-num">3</span>
           <div>
-            <strong>Avoid Traps &amp; Beat the Clock</strong>
-            <p>Stay clear of hidden traps and finish before time runs out across all 5 difficulty levels.</p>
+            <strong>Avoid Traps &amp; Moving Blockers</strong>
+            <p>Steer clear of hidden traps, and wait for predictable moving blockers to slide off a tile before stepping onto it.</p>
           </div>
         </li>
       </ol>
@@ -328,6 +328,7 @@
   <script defer src="js/core/canvasManager.js"></script>
   <script defer src="js/core/boardGrid.js"></script>
   <script defer src="js/core/tileGenerator.js"></script>
+  <script defer src="js/core/blockerSystem.js"></script>
   <script defer src="js/core/previewController.js"></script>
   <script defer src="js/core/tileInteraction.js"></script>
   <script defer src="js/core/playerCharacter.js"></script>
