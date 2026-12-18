@@ -117,6 +117,7 @@
         onLevelSelect: (levelId) => this.selectLevel(levelId),
         onStartGame: () => this.openGameScreen(),
         onReturnToMenu: () => this.openMenuScreen(),
+        onShowLevelSelect: () => this.openLevelSelectScreen(),
         onRestartLevel: () => this.restartLevel(),
         onContinueNextLevel: () => this.continueToNextLevel(),
         onResetProgress: () => this.resetProgression(),
@@ -521,6 +522,9 @@
       // Re-measure canvas once the Game Screen container becomes visible,
       // then start the preview and character animation loop.
       global.requestAnimationFrame(() => {
+        if (this.currentScreen !== "game") {
+          return;
+        }
         if (this.canvasManager) {
           this.canvasManager.resize();
         }
@@ -552,6 +556,30 @@
       this.hudManager.updateTutorialHint(false);
       this.hudManager.updateProgressionState(this.progressionManager);
       this.hudManager.showMenuScreen();
+    }
+
+    /**
+     * Opens Level Selection and pauses any active gameplay systems.
+     */
+    openLevelSelectScreen() {
+      this._clearOutcomeTimer();
+      this._celebrationStartMs = null;
+      this.currentScreen = "levels";
+      this.hoveredTileId = null;
+      this.tileInteraction.reset();
+      this._stopRenderLoop();
+      if (this.levelTimer) {
+        this.levelTimer.stop();
+      }
+      if (this.blockerSystem) {
+        this.blockerSystem.stop();
+      }
+      if (this.previewController) {
+        this.previewController.stop();
+      }
+      this.hudManager.updateTutorialHint(false);
+      this.hudManager.updateProgressionState(this.progressionManager);
+      this.hudManager.showLevelSelectScreen();
     }
 
     /**

@@ -27,9 +27,10 @@
      * @param {{
      *   levels: readonly object[],
      *   getLevelMetrics: (level: object) => { totalTiles: number, safeCount: number, trapCount: number },
-     *   onLevelSelect: (levelId: number) => void,
+     *   onLevelSelect: (levelId: number) => boolean|void,
      *   onStartGame: () => void,
      *   onReturnToMenu: () => void,
+     *   onShowLevelSelect?: () => void,
      *   onRestartLevel?: () => void,
      *   onContinueNextLevel?: () => void,
      *   onResetProgress?: () => void
@@ -41,6 +42,7 @@
       this.onLevelSelect = options.onLevelSelect;
       this.onStartGame = options.onStartGame;
       this.onReturnToMenu = options.onReturnToMenu;
+      this.onShowLevelSelect = options.onShowLevelSelect;
       this.onRestartLevel = options.onRestartLevel;
       this.onContinueNextLevel = options.onContinueNextLevel;
       this.onResetProgress = options.onResetProgress;
@@ -49,22 +51,22 @@
 
       this.elements = {
         mainMenu: document.getElementById("main-menu"),
+        levelSelectScreen: document.getElementById("level-select-screen"),
         gameScreen: document.getElementById("game-screen"),
         btnPlay: document.getElementById("btn-play"),
         btnLevelSelect: document.getElementById("btn-level-select"),
+        btnLevelsBack: document.getElementById("btn-levels-back"),
         btnHowToPlay: document.getElementById("btn-how-to-play"),
         btnBackMenu: document.getElementById("btn-back-menu"),
         btnRestartLevel: document.getElementById("btn-restart-level"),
-        btnPlaySelected: document.getElementById("btn-play-selected"),
         btnResetProgress: document.getElementById("btn-reset-progress"),
         menuPlaySub: document.getElementById("menu-play-sub"),
         menuLevelsSub: document.getElementById("menu-levels-sub"),
         menuStatusDot: document.getElementById("menu-status-dot"),
         menuStatusText: document.getElementById("menu-status-text"),
-        modalLevels: document.getElementById("modal-levels"),
         modalHowToPlay: document.getElementById("modal-how-to-play"),
-        modalLevelGrid: document.getElementById("modal-level-grid"),
-        modalProgressPill: document.getElementById("modal-progress-pill"),
+        levelSelectGrid: document.getElementById("level-select-grid"),
+        levelSelectProgress: document.getElementById("level-select-progress"),
         hudLevel: document.getElementById("hud-level"),
         hudDifficulty: document.getElementById("hud-difficulty"),
         hudGrid: document.getElementById("hud-grid"),
@@ -109,7 +111,7 @@
       };
 
       this._sidebarButtons = new Map();
-      this._modalCards = new Map();
+      this._levelCards = new Map();
     }
 
     /**
@@ -122,7 +124,7 @@
         ? progressionManager.highestUnlockedLevel
         : 1;
       this._renderSidebarLevels();
-      this._renderModalLevels();
+      this._renderLevelSelectCards();
       this._bindEvents();
       if (progressionManager) {
         this.updateProgressionState(progressionManager);
@@ -192,87 +194,87 @@
     }
 
     /**
-     * Populates the Level Selection modal grid from the 5 prepared levels.
+     * Populates the dedicated Level Selection screen from the prepared levels.
      */
-    _renderModalLevels() {
-      const container = this.elements.modalLevelGrid;
+    _renderLevelSelectCards() {
+      const container = this.elements.levelSelectGrid;
       if (!container) return;
 
       container.innerHTML = "";
-      this._modalCards.clear();
+      this._levelCards.clear();
 
       this.levels.forEach((level) => {
-        const { totalTiles, safeCount, trapCount, blockerCount } = this.getLevelMetrics(level);
-
+        const { totalTiles } = this.getLevelMetrics(level);
         const card = document.createElement("button");
         card.type = "button";
-        card.className = "modal-level-card";
+        card.className = "level-select-card";
         card.dataset.levelId = String(level.id);
 
-        const top = document.createElement("div");
-        top.className = "modal-level-top";
+        const top = document.createElement("span");
+        top.className = "level-select-card-top";
 
-        const name = document.createElement("span");
-        name.className = "modal-level-name";
-        name.textContent = `Level ${level.id}: ${level.name}`;
-
-        const badges = document.createElement("span");
-        badges.className = "modal-level-badges";
+        const number = document.createElement("span");
+        number.className = "level-select-number";
+        number.textContent = String(level.id).padStart(2, "0");
 
         const stateBadge = document.createElement("span");
         stateBadge.className = "level-state-badge is-locked";
         stateBadge.textContent = "Locked";
+        top.appendChild(number);
+        top.appendChild(stateBadge);
 
+        const title = document.createElement("span");
+        title.className = "level-select-card-title";
+        const label = document.createElement("span");
+        label.className = "level-select-label";
+        label.textContent = `Level ${level.id}`;
+        const name = document.createElement("span");
+        name.className = "level-select-name";
+        name.textContent = level.name;
+        title.appendChild(label);
+        title.appendChild(name);
+
+        const timeText = level.timeLimitSec == null ? "No timer" : `${level.timeLimitSec}s`;
+        const meta = document.createElement("span");
+        meta.className = "level-select-meta";
+        meta.textContent = `${level.rows} × ${level.cols} board • ${totalTiles} tiles • ${timeText}`;
+
+        const footer = document.createElement("span");
+        footer.className = "level-select-card-footer";
         const pill = document.createElement("span");
         pill.className = `difficulty-pill difficulty-${level.difficultyKey}`;
         pill.textContent = level.difficulty;
-
-        badges.appendChild(stateBadge);
-        badges.appendChild(pill);
-
-        top.appendChild(name);
-        top.appendChild(badges);
-
-        const meta = document.createElement("span");
-        meta.className = "modal-level-meta";
-        const timeText =
-          level.timeLimitSec == null ? "No Timer" : `${level.timeLimitSec}s`;
-        const blockerText = blockerCount > 0 ? ` • ${blockerCount} Blockers` : "";
-        const baseMetaText = `${level.rows} × ${level.cols} (${totalTiles} tiles) • ${safeCount} Safe / ${trapCount} Traps${blockerText} • ${timeText}`;
-        meta.textContent = baseMetaText;
+        const action = document.createElement("span");
+        action.className = "level-select-action";
+        action.textContent = "Play level";
+        footer.appendChild(pill);
+        footer.appendChild(action);
 
         card.appendChild(top);
+        card.appendChild(title);
         card.appendChild(meta);
+        card.appendChild(footer);
 
         card.addEventListener("click", () => {
-          if (level.id > this.highestUnlockedLevel) {
+          if (card.disabled) return;
+          if (
+            typeof this.onLevelSelect === "function" &&
+            this.onLevelSelect(level.id) === false
+          ) {
             return;
           }
-          if (typeof this.onLevelSelect === "function") {
-            this.onLevelSelect(level.id);
-          }
-        });
-
-        card.addEventListener("dblclick", () => {
-          if (level.id > this.highestUnlockedLevel) {
-            return;
-          }
-          if (typeof this.onLevelSelect === "function") {
-            this.onLevelSelect(level.id);
-          }
-          this.closeAllModals();
           if (typeof this.onStartGame === "function") {
             this.onStartGame();
           }
         });
 
         container.appendChild(card);
-        this._modalCards.set(level.id, { card, pill, stateBadge, meta, baseMetaText, level });
+        this._levelCards.set(level.id, { card, pill, stateBadge, action, level });
       });
     }
 
     /**
-     * Updates Locked / Unlocked / Completed indicators across Menu, Level Selection modal,
+     * Updates Locked / Unlocked / Completed indicators across the level screen,
      * and the Game Screen sidebar using ProgressionManager state.
      * @param {object} progressionManager
      */
@@ -303,36 +305,31 @@
         }
       });
 
-      this._modalCards.forEach(({ card, pill, stateBadge, meta, baseMetaText, level }, id) => {
+      this._levelCards.forEach(({ card, pill, stateBadge, action, level }, id) => {
         const status = progressionManager.getLevelStatus(id);
         const isLocked = status === "locked";
         const isCompleted = status === "completed";
-        const bestScore = progressionManager.getBestScore(id);
 
         card.disabled = isLocked;
         card.classList.toggle("is-locked", isLocked);
         card.classList.toggle("is-completed", isCompleted);
+        card.classList.toggle("is-available", status === "unlocked");
         card.setAttribute("aria-disabled", isLocked ? "true" : "false");
 
+        pill.className = `difficulty-pill difficulty-${level.difficultyKey}`;
+        pill.textContent = level.difficulty;
         if (isLocked) {
-          pill.className = `difficulty-pill difficulty-${level.difficultyKey}`;
-          pill.textContent = level.difficulty;
           stateBadge.className = "level-state-badge is-locked";
-          stateBadge.textContent = "🔒 Locked";
-          meta.textContent = `${baseMetaText} • Complete Level ${id - 1} to unlock`;
+          stateBadge.textContent = "Locked";
+          action.textContent = `Complete Level ${id - 1}`;
         } else if (isCompleted) {
-          pill.className = `difficulty-pill difficulty-${level.difficultyKey}`;
-          pill.textContent = level.difficulty;
           stateBadge.className = "level-state-badge is-completed";
-          stateBadge.textContent = "✓ Completed";
-          meta.textContent =
-            bestScore > 0 ? `${baseMetaText} • Best: ${bestScore}` : baseMetaText;
+          stateBadge.textContent = "Completed";
+          action.textContent = "Replay level";
         } else {
-          pill.className = `difficulty-pill difficulty-${level.difficultyKey}`;
-          pill.textContent = level.difficulty;
           stateBadge.className = "level-state-badge is-unlocked";
           stateBadge.textContent = "Unlocked";
-          meta.textContent = baseMetaText;
+          action.textContent = "Play level";
         }
       });
 
@@ -342,9 +339,9 @@
           : `${summary.highestUnlockedLevel} / ${summary.totalLevels} Unlocked • ${summary.completedCount} Completed`;
       }
 
-      if (this.elements.modalProgressPill) {
-        this.elements.modalProgressPill.classList.toggle("is-complete", summary.gameCompleted);
-        this.elements.modalProgressPill.textContent = summary.gameCompleted
+      if (this.elements.levelSelectProgress) {
+        this.elements.levelSelectProgress.classList.toggle("is-complete", summary.gameCompleted);
+        this.elements.levelSelectProgress.textContent = summary.gameCompleted
           ? `${summary.totalLevels} / ${summary.totalLevels} Completed • Game Complete ★`
           : `${summary.completedCount} / ${summary.totalLevels} Completed`;
       }
@@ -390,21 +387,21 @@
         pill.textContent = isLocked ? "Locked" : level.difficulty;
       });
 
-      this._modalCards.forEach(({ card, pill, stateBadge, level }, id) => {
+      this._levelCards.forEach(({ card, pill, stateBadge, action, level }, id) => {
         const isLocked = id > this.highestUnlockedLevel;
         card.disabled = isLocked;
         card.classList.toggle("is-locked", isLocked);
+        card.classList.toggle("is-available", !isLocked);
         card.setAttribute("aria-disabled", isLocked ? "true" : "false");
-        pill.className = isLocked
-          ? "difficulty-pill difficulty-locked"
-          : `difficulty-pill difficulty-${level.difficultyKey}`;
-        pill.textContent = isLocked ? "Locked" : level.difficulty;
+        pill.className = `difficulty-pill difficulty-${level.difficultyKey}`;
+        pill.textContent = level.difficulty;
         if (stateBadge) {
           stateBadge.className = isLocked
             ? "level-state-badge is-locked"
             : "level-state-badge is-unlocked";
-          stateBadge.textContent = isLocked ? "🔒 Locked" : "Unlocked";
+          stateBadge.textContent = isLocked ? "Locked" : "Unlocked";
         }
+        action.textContent = isLocked ? `Complete Level ${id - 1}` : "Play level";
       });
     }
 
@@ -422,7 +419,11 @@
 
       if (this.elements.btnLevelSelect) {
         this.elements.btnLevelSelect.addEventListener("click", () => {
-          this.openModal(this.elements.modalLevels);
+          if (typeof this.onShowLevelSelect === "function") {
+            this.onShowLevelSelect();
+          } else {
+            this.showLevelSelectScreen();
+          }
         });
       }
 
@@ -432,11 +433,12 @@
         });
       }
 
-      if (this.elements.btnPlaySelected) {
-        this.elements.btnPlaySelected.addEventListener("click", () => {
-          this.closeAllModals();
-          if (typeof this.onStartGame === "function") {
-            this.onStartGame();
+      if (this.elements.btnLevelsBack) {
+        this.elements.btnLevelsBack.addEventListener("click", () => {
+          if (typeof this.onReturnToMenu === "function") {
+            this.onReturnToMenu();
+          } else {
+            this.showMenuScreen();
           }
         });
       }
@@ -475,7 +477,11 @@
 
       if (this.elements.btnGameOverLevels) {
         this.elements.btnGameOverLevels.addEventListener("click", () => {
-          this.openModal(this.elements.modalLevels);
+          if (typeof this.onShowLevelSelect === "function") {
+            this.onShowLevelSelect();
+          } else {
+            this.showLevelSelectScreen();
+          }
         });
       }
 
@@ -509,15 +515,6 @@
         });
       });
 
-      [this.elements.modalLevels, this.elements.modalHowToPlay].forEach((backdrop) => {
-        if (!backdrop) return;
-        backdrop.addEventListener("click", (event) => {
-          if (event.target === backdrop) {
-            this.closeAllModals();
-          }
-        });
-      });
-
       document.addEventListener("keydown", (event) => {
         if (event.key === "Escape") {
           this.closeAllModals();
@@ -526,13 +523,17 @@
     }
 
     /**
-     * Shows the Main Menu and hides the Game Screen.
+     * Shows the Main Menu and hides the other screens.
      */
     showMenuScreen() {
       this.hideOutcomeOverlays();
       if (this.elements.mainMenu) {
         this.elements.mainMenu.classList.remove("is-hidden");
         this.elements.mainMenu.setAttribute("aria-hidden", "false");
+      }
+      if (this.elements.levelSelectScreen) {
+        this.elements.levelSelectScreen.classList.add("is-hidden");
+        this.elements.levelSelectScreen.setAttribute("aria-hidden", "true");
       }
       if (this.elements.gameScreen) {
         this.elements.gameScreen.classList.add("is-hidden");
@@ -541,13 +542,36 @@
     }
 
     /**
-     * Shows the Game Screen and hides the Main Menu.
+     * Shows the Level Selection screen and hides the other screens.
+     */
+    showLevelSelectScreen() {
+      this.closeAllModals();
+      if (this.elements.mainMenu) {
+        this.elements.mainMenu.classList.add("is-hidden");
+        this.elements.mainMenu.setAttribute("aria-hidden", "true");
+      }
+      if (this.elements.gameScreen) {
+        this.elements.gameScreen.classList.add("is-hidden");
+        this.elements.gameScreen.setAttribute("aria-hidden", "true");
+      }
+      if (this.elements.levelSelectScreen) {
+        this.elements.levelSelectScreen.classList.remove("is-hidden");
+        this.elements.levelSelectScreen.setAttribute("aria-hidden", "false");
+      }
+    }
+
+    /**
+     * Shows the Game Screen and hides the menu and level selection.
      */
     showGameScreen() {
       this.closeAllModals();
       if (this.elements.mainMenu) {
         this.elements.mainMenu.classList.add("is-hidden");
         this.elements.mainMenu.setAttribute("aria-hidden", "true");
+      }
+      if (this.elements.levelSelectScreen) {
+        this.elements.levelSelectScreen.classList.add("is-hidden");
+        this.elements.levelSelectScreen.setAttribute("aria-hidden", "true");
       }
       if (this.elements.gameScreen) {
         this.elements.gameScreen.classList.remove("is-hidden");
@@ -570,11 +594,11 @@
      * Closes all open modals.
      */
     closeAllModals() {
-      [this.elements.modalLevels, this.elements.modalHowToPlay].forEach((modal) => {
-        if (!modal) return;
+      const modal = this.elements.modalHowToPlay;
+      if (modal) {
         modal.classList.add("is-hidden");
         modal.setAttribute("aria-hidden", "true");
-      });
+      }
     }
 
     /**
@@ -716,10 +740,6 @@
         this.elements.menuPlaySub.textContent = `Level ${level.id} • ${level.name} (${level.rows} × ${level.cols})`;
       }
 
-      if (this.elements.btnPlaySelected) {
-        this.elements.btnPlaySelected.textContent = `Play Level ${level.id}`;
-      }
-
       if (this.elements.hudLevel) {
         this.elements.hudLevel.textContent = `${level.id} / ${totalLevels}`;
       }
@@ -771,7 +791,7 @@
         button.setAttribute("aria-checked", isActive ? "true" : "false");
       });
 
-      this._modalCards.forEach(({ card }, id) => {
+      this._levelCards.forEach(({ card }, id) => {
         card.classList.toggle("is-active", id === level.id);
       });
     }

@@ -74,6 +74,39 @@
     </section>
   </main>
 
+  <!-- Screen 2: Level Selection -->
+  <main class="level-select-screen is-hidden" id="level-select-screen" aria-label="Level Selection" aria-hidden="true">
+    <div class="menu-backdrop" aria-hidden="true">
+      <div class="glow-orb glow-orb-1"></div>
+      <div class="glow-orb glow-orb-2"></div>
+      <div class="bg-grid-pattern"></div>
+    </div>
+
+    <section class="level-select-content">
+      <header class="level-select-header">
+        <button type="button" class="btn btn-back level-select-back" id="btn-levels-back">
+          <span aria-hidden="true">←</span>
+          <span>Main Menu</span>
+        </button>
+        <div class="level-select-heading">
+          <span class="menu-kicker">Choose Your Challenge</span>
+          <h1 class="menu-title">Select a Level</h1>
+          <p>Pick up where you left off. Complete each challenge to unlock the next.</p>
+        </div>
+        <div class="level-select-progress" id="level-select-progress">0 / 5 Completed</div>
+      </header>
+
+      <div class="level-select-grid" id="level-select-grid" aria-label="Available game levels">
+        <!-- Populated by HudManager -->
+      </div>
+
+      <footer class="level-select-footer">
+        <span>Every journey starts with one tile.</span>
+        <button type="button" class="btn btn-subtle" id="btn-reset-progress">Reset Progress</button>
+      </footer>
+    </section>
+  </main>
+
   <!-- Screen 2: Game Screen -->
   <div class="app-shell is-hidden" id="game-screen" aria-hidden="true">
     <!-- Top Game Header & HUD -->
@@ -260,34 +293,6 @@
           </dl>
         </div>
       </aside>
-    </div>
-  </div>
-
-  <!-- Modal: Level Selection -->
-  <div class="modal-backdrop is-hidden" id="modal-levels" role="dialog" aria-modal="true" aria-labelledby="modal-levels-title" aria-hidden="true">
-    <div class="modal-card modal-card-wide">
-      <div class="modal-header">
-        <div>
-          <span class="modal-kicker">Choose Your Challenge</span>
-          <div class="modal-title-row">
-            <h2 id="modal-levels-title">Level Selection</h2>
-            <span class="modal-progress-pill" id="modal-progress-pill">0 / 5 Completed</span>
-          </div>
-        </div>
-        <button type="button" class="modal-close" data-close-modal="modal-levels" aria-label="Close Level Selection">✕</button>
-      </div>
-
-      <div class="modal-level-grid" id="modal-level-grid">
-        <!-- Populated by HudManager -->
-      </div>
-
-      <div class="modal-footer modal-footer-split">
-        <button type="button" class="btn btn-subtle" id="btn-reset-progress">Reset Progress</button>
-        <div class="modal-footer-actions">
-          <button type="button" class="btn btn-secondary" data-close-modal="modal-levels">Back</button>
-          <button type="button" class="btn btn-primary" id="btn-play-selected">Play Selected Level</button>
-        </div>
-      </div>
     </div>
   </div>
 
