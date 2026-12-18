@@ -20,6 +20,7 @@
   class TileMemoryApp {
     constructor() {
       this.highestUnlockedLevel = this._loadUnlockedLevel();
+      this.isTutorialFirstAttempt = this.highestUnlockedLevel === 1;
       this.activeLevel = TileMemory.getLevelById(1);
       this.tileGenerator = new TileMemory.TileGenerator();
       this.boardGrid = this._createPopulatedBoard(this.activeLevel);
@@ -257,10 +258,13 @@
 
       if (result.outcome === "safe") {
         this.playerCharacter.moveTo(result.tile.row, result.tile.col, nowMs);
+        this._syncTutorialHint(this.previewController.phase, result);
       } else if (result.outcome === "trap") {
+        this._syncTutorialHint(this.previewController.phase, result);
         this._handleTrapTriggered();
       } else if (result.outcome === "goal") {
         this.playerCharacter.moveTo(result.tile.row, result.tile.col, nowMs);
+        this._syncTutorialHint(this.previewController.phase, result);
         this._handleDestinationReached(nowMs);
       }
 
@@ -298,6 +302,10 @@
 
       const totalLevels = TileMemory.LEVELS.length;
       const isFinalLevel = this.activeLevel.id >= totalLevels;
+
+      if (this.activeLevel.isTutorial) {
+        this.isTutorialFirstAttempt = false;
+      }
 
       if (!isFinalLevel) {
         this.unlockUpTo(this.activeLevel.id + 1);
@@ -424,6 +432,9 @@
       this.hoveredTileId = null;
       this.playerCharacter.placeAt(this.boardGrid.start.row, this.boardGrid.start.col);
       this.hudManager.updateActiveLevel(this.activeLevel);
+      if (!this.activeLevel.isTutorial || !this.isTutorialFirstAttempt) {
+        this.hudManager.updateTutorialHint(false);
+      }
       this.hudManager.showGameScreen();
 
       // Re-measure canvas once the Game Screen container becomes visible,
@@ -450,6 +461,7 @@
       if (this.previewController) {
         this.previewController.stop();
       }
+      this.hudManager.updateTutorialHint(false);
       this.hudManager.showMenuScreen();
     }
 
@@ -475,6 +487,9 @@
       this.boardGrid = this._createPopulatedBoard(this.activeLevel);
       this.playerCharacter.placeAt(this.boardGrid.start.row, this.boardGrid.start.col);
       this.hudManager.updateActiveLevel(this.activeLevel);
+      if (!this.activeLevel.isTutorial || !this.isTutorialFirstAttempt) {
+        this.hudManager.updateTutorialHint(false);
+      }
 
       if (this.currentScreen === "game") {
         this.previewController.start(this.boardGrid);
@@ -512,6 +527,9 @@
       this.boardGrid = this._createPopulatedBoard(this.activeLevel);
       this.playerCharacter.placeAt(this.boardGrid.start.row, this.boardGrid.start.col);
       this.hudManager.updateActiveLevel(this.activeLevel);
+      if (!this.activeLevel.isTutorial || !this.isTutorialFirstAttempt) {
+        this.hudManager.updateTutorialHint(false);
+      }
 
       if (this.currentScreen === "game") {
         this.previewController.start(this.boardGrid);
@@ -530,10 +548,50 @@
 
       if (this.hudManager) {
         this.hudManager.updatePhaseState(snapshot, this.activeLevel);
+        this._syncTutorialHint(snapshot.phase);
       }
       if (this.currentScreen === "game") {
         this.render();
       }
+    }
+
+    /**
+     * Displays step-by-step beginner instructions during the first tutorial attempt.
+     * @param {string} phase
+     * @param {{ outcome?: string }} [result]
+     */
+    _syncTutorialHint(phase, result) {
+      if (!this.hudManager) return;
+
+      const showBanner = Boolean(this.activeLevel.isTutorial && this.isTutorialFirstAttempt);
+      if (!showBanner) {
+        this.hudManager.updateTutorialHint(false);
+        return;
+      }
+
+      const { GAME_PHASES } = TileMemory;
+      let message = "Watch and memorize the glowing green path to the golden GOAL tile.";
+
+      if (result && result.outcome === "trap") {
+        message = "That tile was a hidden trap! Click Retry Level and follow the 4s green path.";
+      } else if (result && result.outcome === "goal") {
+        message = "Great job! You reached the golden GOAL tile safely.";
+      } else if (phase === GAME_PHASES.PREVIEW) {
+        message =
+          "Step 1: Memorize this simple green route to the golden GOAL tile (no timer!).";
+      } else if (phase === GAME_PHASES.COUNTDOWN) {
+        message = "Get ready! Remember the safe path — traps are hidden on the other tiles.";
+      } else if (phase === GAME_PHASES.ACTIVE) {
+        if (this.tileInteraction.moves === 0) {
+          message =
+            "Step 2: Click a glowing adjacent tile or press Arrow Keys (↑ ↓ ← →) to step toward GOAL.";
+        } else {
+          message =
+            "Nice move! Keep stepping one tile at a time onto safe tiles to reach GOAL.";
+        }
+      }
+
+      this.hudManager.updateTutorialHint(true, message);
     }
 
     /**

@@ -183,7 +183,7 @@
       const isHorizontal = width >= height * 0.92 || width >= 540;
 
       const outerPadX = Math.max(14, Math.round(width * 0.035));
-      const topReserve = 42;
+      const topReserve = boardGrid.level.isTutorial ? 74 : 42;
       const bottomReserve = 48;
 
       const availW = Math.max(160, width - outerPadX * 2);
@@ -688,9 +688,13 @@
         borderWidth = 1.8;
         accentPip = "rgba(52, 211, 153, 0.55)";
       } else if (tile.isGoalAdjacent) {
-        borderColor = "rgba(251, 191, 36, 0.58)";
-        borderWidth = 1.8;
-        accentPip = "rgba(251, 191, 36, 0.55)";
+        const goalPulse = 0.5 + 0.5 * Math.sin(((flags.timeMs || 0) / 1000) * 3.8);
+        topColor = flags.isHovered ? "#453a1e" : "#352e1e";
+        bottomColor = flags.isHovered ? "#2a2211" : "#221d14";
+        borderColor = `rgba(251, 191, 36, ${(0.68 + goalPulse * 0.3).toFixed(3)})`;
+        borderWidth = flags.isHovered ? 2.6 : 2.1;
+        accentPip = "#fbbf24";
+        glowColor = `rgba(251, 191, 36, ${(0.22 + goalPulse * 0.22).toFixed(3)})`;
       }
 
       // Tile drop shadow / state glow
@@ -763,6 +767,30 @@
           ctx.beginPath();
           ctx.arc(cx, cy, emblemR * 0.85, 0, Math.PI * 2);
           ctx.fill();
+        }
+      } else if (tile.isGoalAdjacent) {
+        // Easy-to-identify golden destination target & GOAL badge on the exit tile
+        const starOuter = emblemR * 1.15;
+        const starInner = emblemR * 0.5;
+        ctx.fillStyle = "#fbbf24";
+        ctx.beginPath();
+        for (let i = 0; i < 8; i += 1) {
+          const r = i % 2 === 0 ? starOuter : starInner;
+          const a = (i * Math.PI) / 4 - Math.PI / 2;
+          const px = cx + Math.cos(a) * r;
+          const py = cy - (size >= 48 ? size * 0.08 : 0) + Math.sin(a) * r;
+          if (i === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+        ctx.fill();
+
+        if (size >= 48) {
+          ctx.fillStyle = "#fde68a";
+          ctx.font = `700 ${Math.max(8, Math.round(size * 0.13))}px "Inter", "Segoe UI", system-ui, sans-serif`;
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText("GOAL", cx, cy + size * 0.22);
         }
       } else {
         // Subtle diamond floor tile socket

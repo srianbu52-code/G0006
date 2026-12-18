@@ -4,11 +4,14 @@
   const TileMemory = (global.TileMemory = global.TileMemory || {});
 
   /**
-   * Formats seconds as MM:SS for the HUD timer display.
-   * @param {number} totalSeconds
+   * Formats seconds as MM:SS for the HUD timer display, or "No Timer" when untimed.
+   * @param {number|null|undefined} totalSeconds
    * @returns {string}
    */
   function formatTime(totalSeconds) {
+    if (totalSeconds === null || totalSeconds === undefined) {
+      return "No Timer";
+    }
     const safeSeconds = Math.max(0, Math.floor(totalSeconds));
     const mins = Math.floor(safeSeconds / 60);
     const secs = safeSeconds % 60;
@@ -67,6 +70,8 @@
         previewProgressFill: document.getElementById("preview-progress-fill"),
         countdownOverlay: document.getElementById("countdown-overlay"),
         countdownNumber: document.getElementById("countdown-number"),
+        tutorialBanner: document.getElementById("tutorial-banner"),
+        tutorialText: document.getElementById("tutorial-text"),
         gameOverOverlay: document.getElementById("gameover-overlay"),
         gameOverMessage: document.getElementById("gameover-message"),
         gameOverScore: document.getElementById("gameover-score"),
@@ -198,7 +203,9 @@
 
         const meta = document.createElement("span");
         meta.className = "modal-level-meta";
-        meta.textContent = `${level.rows} × ${level.cols} (${totalTiles} tiles) • ${safeCount} Safe / ${trapCount} Traps • ${level.timeLimitSec}s`;
+        const timeText =
+          level.timeLimitSec == null ? "No Timer" : `${level.timeLimitSec}s`;
+        meta.textContent = `${level.rows} × ${level.cols} (${totalTiles} tiles) • ${safeCount} Safe / ${trapCount} Traps • ${timeText}`;
 
         card.appendChild(top);
         card.appendChild(meta);
@@ -582,7 +589,8 @@
         this.elements.specPreview.textContent = `${(level.previewMs / 1000).toFixed(1)}s`;
       }
       if (this.elements.specTime) {
-        this.elements.specTime.textContent = `${level.timeLimitSec}s`;
+        this.elements.specTime.textContent =
+          level.timeLimitSec == null ? "No Timer" : `${level.timeLimitSec}s`;
       }
 
       this._sidebarButtons.forEach(({ button }, id) => {
@@ -678,6 +686,20 @@
       } else if (result.reason === "not-adjacent") {
         this.elements.boardStatusText.textContent =
           "Move 1 tile up, down, left, or right (no diagonals or skipping)";
+      }
+    }
+
+    /**
+     * Shows or hides the first-attempt tutorial instruction banner.
+     * @param {boolean} visible
+     * @param {string} [message]
+     */
+    updateTutorialHint(visible, message = "") {
+      if (!this.elements.tutorialBanner) return;
+      this.elements.tutorialBanner.classList.toggle("is-hidden", !visible);
+      this.elements.tutorialBanner.setAttribute("aria-hidden", visible ? "false" : "true");
+      if (visible && message && this.elements.tutorialText) {
+        this.elements.tutorialText.textContent = message;
       }
     }
   }

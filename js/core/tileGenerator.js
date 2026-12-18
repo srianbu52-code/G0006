@@ -90,7 +90,9 @@
         1;
 
       const safeBudget = Math.max(minPathLen, metrics.safeCount);
-      const path = this._buildGuaranteedPath(boardGrid, safeBudget);
+      const path = boardGrid.level.isTutorial
+        ? this._buildTutorialPath(boardGrid)
+        : this._buildGuaranteedPath(boardGrid, safeBudget);
 
       const pathIds = new Set();
       for (const step of path) {
@@ -212,6 +214,43 @@
       }
 
       return candidates[0];
+    }
+
+    /**
+     * Builds a simple, single-turn L-shaped path for the tutorial level
+     * so beginners can easily memorize the route without zig-zags.
+     * @param {object} boardGrid
+     * @returns {Array<{ row: number, col: number }>}
+     */
+    _buildTutorialPath(boardGrid) {
+      const { start, destination } = boardGrid;
+      const path = [{ row: start.row, col: start.col }];
+      let r = start.row;
+      let c = start.col;
+
+      // Single turn: either traverse columns first then row, or row first then columns.
+      const goHorizontalFirst = this.rng() < 0.7;
+      if (goHorizontalFirst) {
+        while (c !== destination.col) {
+          c += c < destination.col ? 1 : -1;
+          path.push({ row: r, col: c });
+        }
+        while (r !== destination.row) {
+          r += r > destination.row ? -1 : 1;
+          path.push({ row: r, col: c });
+        }
+      } else {
+        while (r !== destination.row) {
+          r += r > destination.row ? -1 : 1;
+          path.push({ row: r, col: c });
+        }
+        while (c !== destination.col) {
+          c += c < destination.col ? 1 : -1;
+          path.push({ row: r, col: c });
+        }
+      }
+
+      return path;
     }
 
     /**
