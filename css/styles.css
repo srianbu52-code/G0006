@@ -718,6 +718,7 @@ body {
 .hud-metrics {
   display: flex;
   flex-wrap: wrap;
+  justify-content: flex-end;
   gap: 10px;
 }
 
@@ -744,6 +745,45 @@ body {
   font-weight: 600;
   color: var(--text-primary);
   font-variant-numeric: tabular-nums;
+}
+
+.hud-progress {
+  flex: 1 0 100%;
+  display: grid;
+  gap: 7px;
+  padding: 10px 12px;
+  background: rgba(25, 35, 56, 0.52);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+}
+
+.hud-progress-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.hud-progress-value {
+  color: #a5f3fc;
+  font-size: 0.78rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.hud-progress-track {
+  height: 7px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.2);
+}
+
+.hud-progress-fill {
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #34d399, #22d3ee, #818cf8);
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform 0.24s ease-out;
 }
 
 .hud-time-track {
@@ -830,23 +870,24 @@ body {
 }
 
 .board-status-pill {
-  position: absolute;
-  left: 50%;
-  bottom: 12px;
-  transform: translateX(-50%);
-  padding: 7px 14px;
-  border-radius: 999px;
+  width: 100%;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
   font-size: 0.76rem;
   font-weight: 600;
   color: var(--text-primary);
-  background: rgba(15, 23, 42, 0.88);
-  border: 1px solid rgba(148, 163, 184, 0.24);
-  backdrop-filter: blur(8px);
+  background: transparent;
   pointer-events: none;
-  white-space: nowrap;
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 10px;
+}
+
+.board-status-pill #board-status-text {
+  min-width: 0;
 }
 
 /* First-Attempt Tutorial Banner */
@@ -923,7 +964,8 @@ body {
 }
 
 .preview-progress-track {
-  width: 74px;
+  flex: 0 0 100px;
+  width: 100px;
   height: 6px;
   border-radius: 999px;
   background: rgba(148, 163, 184, 0.22);
@@ -1878,15 +1920,36 @@ body {
     padding: 12px;
   }
 
+  .header-left {
+    width: 100%;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .brand {
+    margin-left: auto;
+  }
+
   .hud-metrics {
     width: 100%;
     display: grid;
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 8px;
+  }
+
+  #hud-difficulty-card,
+  #hud-grid-card {
+    display: none;
+  }
+
+  .hud-progress {
+    padding: 10px;
   }
 
   .hud-card {
     min-width: 0;
+    padding: 8px;
   }
 
   .modal-footer {

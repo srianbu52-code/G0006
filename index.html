@@ -137,11 +137,11 @@
           <span class="hud-label">Level</span>
           <strong class="hud-value" id="hud-level">1 / 5</strong>
         </div>
-        <div class="hud-card">
+        <div class="hud-card" id="hud-difficulty-card">
           <span class="hud-label">Difficulty</span>
           <strong class="hud-value" id="hud-difficulty">Beginner</strong>
         </div>
-        <div class="hud-card">
+        <div class="hud-card" id="hud-grid-card">
           <span class="hud-label">Grid</span>
           <strong class="hud-value" id="hud-grid">2 × 3</strong>
         </div>
@@ -161,6 +161,32 @@
           </div>
         </div>
       </div>
+
+      <section class="hud-progress" aria-label="Player route progress">
+        <div class="hud-progress-heading">
+          <span class="hud-label">Route Progress</span>
+          <strong class="hud-progress-value" id="hud-progress-value">0%</strong>
+        </div>
+        <div
+          class="hud-progress-track"
+          id="hud-progress-track"
+          role="progressbar"
+          aria-label="Progress from start to destination"
+          aria-valuemin="0"
+          aria-valuemax="100"
+          aria-valuenow="0"
+        >
+          <div class="hud-progress-fill" id="hud-progress-fill"></div>
+        </div>
+        <div class="board-status-pill" id="board-status-pill">
+          <span id="board-status-text" role="status" aria-live="polite">
+            Level 1 (Warm Up) • Ready
+          </span>
+          <div class="preview-progress-track is-hidden" id="preview-progress-track" aria-hidden="true">
+            <div class="preview-progress-fill" id="preview-progress-fill"></div>
+          </div>
+        </div>
+      </section>
     </header>
 
     <!-- Main Game Workspace -->
@@ -249,13 +275,6 @@
             </div>
           </div>
 
-          <!-- Status & Preview Progress Pill -->
-          <div class="board-status-pill" id="board-status-pill">
-            <span id="board-status-text">Level 1 (Warm Up) • Ready</span>
-            <div class="preview-progress-track is-hidden" id="preview-progress-track">
-              <div class="preview-progress-fill" id="preview-progress-fill"></div>
-            </div>
-          </div>
         </div>
       </section>
 

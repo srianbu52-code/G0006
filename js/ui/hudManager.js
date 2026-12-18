@@ -76,6 +76,9 @@
         hudTimeCard: document.getElementById("hud-time-card"),
         hudTimeTrack: document.getElementById("hud-time-track"),
         hudTimeFill: document.getElementById("hud-time-fill"),
+        hudProgressTrack: document.getElementById("hud-progress-track"),
+        hudProgressFill: document.getElementById("hud-progress-fill"),
+        hudProgressValue: document.getElementById("hud-progress-value"),
         boardStatusPill: document.getElementById("board-status-pill"),
         boardStatusText: document.getElementById("board-status-text"),
         previewProgressTrack: document.getElementById("preview-progress-track"),
@@ -755,6 +758,7 @@
       if (this.elements.hudMoves) {
         this.elements.hudMoves.textContent = "0";
       }
+      this.updatePlayerProgress(0);
       if (this.elements.hudTime) {
         this.elements.hudTime.textContent = formatTime(level.timeLimitSec);
       }
@@ -853,14 +857,16 @@
      * Updates HUD score/moves and displays tile selection feedback.
      * @param {{ moves: number, score: number }} stats
      * @param {{ accepted: boolean, reason?: string, outcome?: string }} result
+     * @param {number} progressRatio
      */
-    updateInteractionFeedback(stats, result) {
+    updateInteractionFeedback(stats, result, progressRatio = 0) {
       if (this.elements.hudMoves) {
         this.elements.hudMoves.textContent = String(stats.moves);
       }
       if (this.elements.hudScore) {
         this.elements.hudScore.textContent = String(stats.score);
       }
+      this.updatePlayerProgress(progressRatio);
 
       if (!this.elements.boardStatusText || !result) return;
 
@@ -885,6 +891,23 @@
     }
 
     /**
+     * Updates route progress based on the player's distance from the destination.
+     * @param {number} ratio
+     */
+    updatePlayerProgress(ratio) {
+      const progress = Math.round(Math.max(0, Math.min(1, ratio)) * 100);
+      if (this.elements.hudProgressFill) {
+        this.elements.hudProgressFill.style.transform = `scaleX(${progress / 100})`;
+      }
+      if (this.elements.hudProgressValue) {
+        this.elements.hudProgressValue.textContent = `${progress}%`;
+      }
+      if (this.elements.hudProgressTrack) {
+        this.elements.hudProgressTrack.setAttribute("aria-valuenow", String(progress));
+      }
+    }
+
+    /**
      * Updates the HUD remaining time display, progress bar, and urgency colors.
      * @param {{ isTimed: boolean, remainingSec: number|null, ratio: number }} timerSnapshot
      */
@@ -896,6 +919,9 @@
       }
       if (this.elements.hudTimeTrack) {
         this.elements.hudTimeTrack.classList.toggle("is-hidden", !isTimed);
+      }
+      if (this.elements.hudTimeCard) {
+        this.elements.hudTimeCard.classList.toggle("is-hidden", !isTimed);
       }
       if (this.elements.hudTimeFill && isTimed) {
         this.elements.hudTimeFill.style.transform = `scaleX(${Math.max(0, Math.min(1, ratio))})`;

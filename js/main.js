@@ -259,12 +259,25 @@
         isTileBlocked
       );
 
+      const position = this.tileInteraction.currentPos;
+      const destination = this.boardGrid.destination;
+      const maxDistance =
+        Math.abs(this.boardGrid.start.row - destination.row) +
+        Math.abs(this.boardGrid.start.col - destination.col);
+      const remainingDistance = position
+        ? Math.abs(position.row - destination.row) +
+          Math.abs(position.col - destination.col)
+        : maxDistance;
+      const progressRatio =
+        maxDistance > 0 ? 1 - remainingDistance / maxDistance : 0;
+
       this.hudManager.updateInteractionFeedback(
         {
           moves: this.tileInteraction.moves,
           score: this.tileInteraction.score,
         },
-        result
+        result,
+        progressRatio
       );
 
       if (!result.accepted) {
