@@ -4,9 +4,12 @@
   const TileMemory = (global.TileMemory = global.TileMemory || {});
 
   /**
-   * Five prepared levels with progressively larger floor-tile grids,
-   * planned safe/trap tile counts, optional moving blockers, preview windows, and time budgets.
-   * Level 1 is an untimed beginner tutorial; Level 2 introduces predictable moving blockers.
+   * Five prepared levels with fair, progressive difficulty:
+   * - Level 1: Untimed beginner tutorial (2x3, L-path, 4.0s preview)
+   * - Level 2: Predictable moving blockers (3x4, 2 blockers, 3.0s preview)
+   * - Level 3: Timed countdown challenge with longer multi-pattern paths & 7 hidden traps (4x4, 45s)
+   * - Level 4: Larger grid & faster preview (4x5, 60s)
+   * - Level 5: Grandmaster challenge (6x6, 90s)
    */
   const LEVELS = Object.freeze([
     Object.freeze({
@@ -20,6 +23,7 @@
       trapCount: 2,
       blockerCount: 0,
       minPathTurns: 1,
+      minPathLength: 4,
       previewMs: 4000,
       timeLimitSec: null,
       accentColor: "#34d399",
@@ -35,8 +39,9 @@
       trapCount: 4,
       blockerCount: 2,
       minPathTurns: 2,
+      minPathLength: 6,
       previewMs: 3000,
-      timeLimitSec: 60,
+      timeLimitSec: null,
       accentColor: "#22d3ee",
     }),
     Object.freeze({
@@ -47,11 +52,12 @@
       isTutorial: false,
       rows: 4,
       cols: 4,
-      trapCount: 6,
+      trapCount: 7,
       blockerCount: 0,
-      minPathTurns: 2,
-      previewMs: 1800,
-      timeLimitSec: 75,
+      minPathTurns: 3,
+      minPathLength: 9,
+      previewMs: 2200,
+      timeLimitSec: 45,
       accentColor: "#fbbf24",
     }),
     Object.freeze({
@@ -64,9 +70,10 @@
       cols: 5,
       trapCount: 8,
       blockerCount: 0,
-      minPathTurns: 2,
-      previewMs: 1500,
-      timeLimitSec: 90,
+      minPathTurns: 3,
+      minPathLength: 10,
+      previewMs: 1700,
+      timeLimitSec: 60,
       accentColor: "#fb923c",
     }),
     Object.freeze({
@@ -79,9 +86,10 @@
       cols: 6,
       trapCount: 15,
       blockerCount: 0,
-      minPathTurns: 3,
-      previewMs: 1200,
-      timeLimitSec: 120,
+      minPathTurns: 4,
+      minPathLength: 14,
+      previewMs: 1300,
+      timeLimitSec: 90,
       accentColor: "#fb7185",
     }),
   ]);

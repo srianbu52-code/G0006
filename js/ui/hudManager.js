@@ -64,6 +64,9 @@
         hudScore: document.getElementById("hud-score"),
         hudMoves: document.getElementById("hud-moves"),
         hudTime: document.getElementById("hud-time"),
+        hudTimeCard: document.getElementById("hud-time-card"),
+        hudTimeTrack: document.getElementById("hud-time-track"),
+        hudTimeFill: document.getElementById("hud-time-fill"),
         boardStatusPill: document.getElementById("board-status-pill"),
         boardStatusText: document.getElementById("board-status-text"),
         previewProgressTrack: document.getElementById("preview-progress-track"),
@@ -74,6 +77,8 @@
         tutorialPill: document.getElementById("tutorial-pill"),
         tutorialText: document.getElementById("tutorial-text"),
         gameOverOverlay: document.getElementById("gameover-overlay"),
+        gameOverBadge: document.getElementById("gameover-badge"),
+        gameOverTitle: document.getElementById("gameover-title"),
         gameOverMessage: document.getElementById("gameover-message"),
         gameOverScore: document.getElementById("gameover-score"),
         gameOverMoves: document.getElementById("gameover-moves"),
@@ -451,13 +456,23 @@
     }
 
     /**
-     * Displays the Game Over overlay when a trap tile is triggered.
+     * Displays the Game Over overlay when a trap triggers or the countdown timer expires.
      * @param {{ score: number, moves: number }} stats
      * @param {object} level
+     * @param {"trap"|"timeout"} [reason]
      */
-    showGameOverOverlay(stats, level) {
+    showGameOverOverlay(stats, level, reason = "trap") {
       this.hideOutcomeOverlays();
 
+      const isTimeout = reason === "timeout";
+      if (this.elements.gameOverBadge) {
+        this.elements.gameOverBadge.textContent = isTimeout
+          ? "Time Expired"
+          : "Danger • Trap Triggered";
+      }
+      if (this.elements.gameOverTitle) {
+        this.elements.gameOverTitle.textContent = isTimeout ? "Time's Up!" : "Game Over";
+      }
       if (this.elements.gameOverScore) {
         this.elements.gameOverScore.textContent = String(stats.score);
       }
@@ -465,10 +480,15 @@
         this.elements.gameOverMoves.textContent = String(stats.moves);
       }
       if (this.elements.gameOverMessage) {
-        this.elements.gameOverMessage.textContent = `You stepped on a hidden trap in Level ${level.id} (${level.name}). Retry or pick another level!`;
+        this.elements.gameOverMessage.textContent = isTimeout
+          ? `You ran out of time in Level ${level.id} (${level.name}). Retry to beat the clock!`
+          : `You stepped on a hidden trap in Level ${level.id} (${level.name}). Retry or pick another level!`;
       }
       if (this.elements.boardStatusPill) {
         this.elements.boardStatusPill.classList.add("is-danger");
+      }
+      if (this.elements.boardStatusText && isTimeout) {
+        this.elements.boardStatusText.textContent = "Time expired — Game Over";
       }
       if (this.elements.gameOverOverlay) {
         this.elements.gameOverOverlay.classList.remove("is-hidden");
@@ -579,6 +599,11 @@
       if (this.elements.hudTime) {
         this.elements.hudTime.textContent = formatTime(level.timeLimitSec);
       }
+      this.updateTimerDisplay({
+        isTimed: typeof level.timeLimitSec === "number" && level.timeLimitSec > 0,
+        remainingSec: level.timeLimitSec,
+        ratio: 1,
+      });
 
       if (this.elements.boardStatusText) {
         this.elements.boardStatusText.textContent = `Level ${level.id} (${level.name}) • Ready`;
@@ -701,23 +726,52 @@
     }
 
     /**
-     * Shows or hides the level guidance banner (Tutorial or Moving Blockers).
+     * Updates the HUD remaining time display, progress bar, and urgency colors.
+     * @param {{ isTimed: boolean, remainingSec: number|null, ratio: number }} timerSnapshot
+     */
+    updateTimerDisplay(timerSnapshot) {
+      const { isTimed, remainingSec, ratio } = timerSnapshot;
+
+      if (this.elements.hudTime) {
+        this.elements.hudTime.textContent = formatTime(isTimed ? remainingSec : null);
+      }
+      if (this.elements.hudTimeTrack) {
+        this.elements.hudTimeTrack.classList.toggle("is-hidden", !isTimed);
+      }
+      if (this.elements.hudTimeFill && isTimed) {
+        this.elements.hudTimeFill.style.transform = `scaleX(${Math.max(0, Math.min(1, ratio))})`;
+      }
+      if (this.elements.hudTimeCard) {
+        const isDanger = Boolean(isTimed && remainingSec !== null && remainingSec <= 7);
+        const isWarning = Boolean(
+          isTimed && remainingSec !== null && remainingSec <= 15 && !isDanger
+        );
+        this.elements.hudTimeCard.classList.toggle("is-warning", isWarning);
+        this.elements.hudTimeCard.classList.toggle("is-danger", isDanger);
+      }
+    }
+
+    /**
+     * Shows or hides the level guidance banner (Tutorial, Blockers, or Countdown Timer).
      * @param {boolean} visible
      * @param {string} [message]
-     * @param {{ badge?: string, variant?: "tutorial"|"blocker" }} [options]
+     * @param {{ badge?: string, variant?: "tutorial"|"blocker"|"timer" }} [options]
      */
     updateTutorialHint(visible, message = "", options = {}) {
       if (!this.elements.tutorialBanner) return;
       const isBlocker = options.variant === "blocker";
+      const isTimer = options.variant === "timer";
 
       this.elements.tutorialBanner.classList.toggle("is-hidden", !visible);
       this.elements.tutorialBanner.classList.toggle("is-blocker", isBlocker);
+      this.elements.tutorialBanner.classList.toggle("is-timer", isTimer);
       this.elements.tutorialBanner.setAttribute("aria-hidden", visible ? "false" : "true");
 
       if (this.elements.tutorialPill) {
         this.elements.tutorialPill.classList.toggle("is-blocker", isBlocker);
+        this.elements.tutorialPill.classList.toggle("is-timer", isTimer);
         this.elements.tutorialPill.textContent =
-          options.badge || (isBlocker ? "Blockers" : "Tutorial");
+          options.badge || (isBlocker ? "Blockers" : isTimer ? "Timed" : "Tutorial");
       }
 
       if (visible && message && this.elements.tutorialText) {

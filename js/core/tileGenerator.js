@@ -3,6 +3,8 @@
 
   const TileMemory = (global.TileMemory = global.TileMemory || {});
 
+  const PATH_PATTERNS = Object.freeze(["winding", "zigzag", "perimeter", "staircase"]);
+
   /**
    * Shuffles an array in place using Fisher-Yates.
    * @template T
@@ -108,19 +110,28 @@
       boardGrid.reset();
 
       const metrics = getLevelMetrics(boardGrid.level);
-      const minPathLen =
+      const minManhattanLen =
         Math.abs(boardGrid.start.row - boardGrid.destination.row) +
         Math.abs(boardGrid.start.col - boardGrid.destination.col) +
         1;
 
-      const safeBudget = Math.max(minPathLen, metrics.safeCount);
+      const safeBudget = Math.max(minManhattanLen, metrics.safeCount);
       let path;
+      let chosenPattern = "tutorial";
+
       if (boardGrid.level.isTutorial) {
         path = this._buildTutorialPath(boardGrid);
       } else {
         const minTurns = boardGrid.level.minPathTurns || 0;
-        path = this._buildPathWithMinTurns(boardGrid, safeBudget, minTurns);
+        const targetLength = Math.min(
+          safeBudget,
+          Math.max(minManhattanLen, boardGrid.level.minPathLength || minManhattanLen)
+        );
+        chosenPattern = PATH_PATTERNS[Math.floor(this.rng() * PATH_PATTERNS.length)];
+        path = this._buildPatternedPath(boardGrid, safeBudget, targetLength, minTurns, chosenPattern);
       }
+
+      boardGrid.pathPattern = chosenPattern;
 
       const pathIds = new Set();
       for (const step of path) {
@@ -154,34 +165,49 @@
     }
 
     /**
-     * Generates a valid safe path meeting at least minTurns direction changes
-     * when the grid dimensions allow it, keeping Level 2+ routes engaging.
+     * Generates a valid safe path matching targetLength, minTurns, and a steering
+     * pattern ("winding", "zigzag", "perimeter", "staircase") across bounded retries.
      * @param {object} boardGrid
      * @param {number} safeBudget
+     * @param {number} targetLength
      * @param {number} minTurns
+     * @param {string} pattern
      * @returns {Array<{ row: number, col: number }>}
      */
-    _buildPathWithMinTurns(boardGrid, safeBudget, minTurns) {
-      let bestPath = this._buildGuaranteedPath(boardGrid, safeBudget);
-      let bestTurns = countPathTurns(bestPath);
+    _buildPatternedPath(boardGrid, safeBudget, targetLength, minTurns, pattern) {
+      let bestPath = this._buildGuaranteedPath(boardGrid, safeBudget, pattern);
+      let bestScore = this._scorePathCandidate(bestPath, targetLength, minTurns);
 
-      if (bestTurns >= minTurns || boardGrid.rows < 2 || boardGrid.cols < 2) {
+      if (bestPath.length >= targetLength && countPathTurns(bestPath) >= minTurns) {
         return bestPath;
       }
 
-      for (let attempt = 0; attempt < 18; attempt += 1) {
-        const candidate = this._buildGuaranteedPath(boardGrid, safeBudget);
-        const turns = countPathTurns(candidate);
-        if (turns > bestTurns) {
+      for (let attempt = 0; attempt < 28; attempt += 1) {
+        const candidate = this._buildGuaranteedPath(boardGrid, safeBudget, pattern);
+        const score = this._scorePathCandidate(candidate, targetLength, minTurns);
+        if (score > bestScore) {
           bestPath = candidate;
-          bestTurns = turns;
+          bestScore = score;
         }
-        if (bestTurns >= minTurns) {
-          return bestPath;
+        if (candidate.length >= targetLength && countPathTurns(candidate) >= minTurns) {
+          return candidate;
         }
       }
 
       return bestPath;
+    }
+
+    /**
+     * Scores a candidate path by how well it meets minimum length and turn targets.
+     * @param {Array<{ row: number, col: number }>} path
+     * @param {number} targetLength
+     * @param {number} minTurns
+     * @returns {number}
+     */
+    _scorePathCandidate(path, targetLength, minTurns) {
+      const lenScore = Math.min(path.length, targetLength) * 10;
+      const turnScore = Math.min(countPathTurns(path), minTurns) * 8;
+      return lenScore + turnScore + path.length * 0.1;
     }
 
     /**
@@ -190,14 +216,16 @@
      * within the remaining safe tile budget.
      * @param {object} boardGrid
      * @param {number} maxBudget
+     * @param {string} [pattern]
      * @returns {Array<{ row: number, col: number }>}
      */
-    _buildGuaranteedPath(boardGrid, maxBudget) {
+    _buildGuaranteedPath(boardGrid, maxBudget, pattern = "winding") {
       const { start, destination } = boardGrid;
       const path = [{ row: start.row, col: start.col }];
       const visited = new Set([`${start.row}-${start.col}`]);
 
       let current = { row: start.row, col: start.col };
+      let prevDir = null;
       let remainingBudget = maxBudget - 1;
 
       while (current.row !== destination.row || current.col !== destination.col) {
@@ -219,6 +247,8 @@
               col: neighbor.col,
               id: neighbor.id,
               distToGoal,
+              dr: neighbor.row - current.row,
+              dc: neighbor.col - current.col,
             });
           }
         }
@@ -227,7 +257,14 @@
           return this._buildShortestPath(boardGrid);
         }
 
-        const chosen = this._pickCandidate(candidates, remainingBudget);
+        const chosen = this._pickCandidate(
+          candidates,
+          remainingBudget,
+          boardGrid,
+          prevDir,
+          pattern
+        );
+        prevDir = { dr: chosen.dr, dc: chosen.dc };
         path.push({ row: chosen.row, col: chosen.col });
         visited.add(chosen.id);
         current = { row: chosen.row, col: chosen.col };
@@ -238,13 +275,16 @@
     }
 
     /**
-     * Selects among admissible next steps, preferring progress toward the goal
-     * while allowing varied detours when extra safe budget is available.
-     * @param {Array<{ row: number, col: number, id: string, distToGoal: number }>} candidates
+     * Selects among admissible next steps using the active path pattern bias
+     * while honoring the remaining safe tile budget.
+     * @param {Array<object>} candidates
      * @param {number} remainingBudget
+     * @param {object} boardGrid
+     * @param {{ dr: number, dc: number }|null} prevDir
+     * @param {string} pattern
      * @returns {object}
      */
-    _pickCandidate(candidates, remainingBudget) {
+    _pickCandidate(candidates, remainingBudget, boardGrid, prevDir, pattern) {
       if (candidates.length === 1) {
         return candidates[0];
       }
@@ -252,14 +292,31 @@
       const minDist = Math.min(...candidates.map((c) => c.distToGoal));
       const slack = remainingBudget - 1 - minDist;
 
-      // With no slack left, choose randomly among shortest-path steps;
-      // with slack available, weight slightly toward progress while allowing detours.
       const weighted = candidates.map((candidate) => {
         const extraSteps = candidate.distToGoal - minDist;
         if (slack <= 0) {
           return { candidate, weight: extraSteps === 0 ? 1 : 0 };
         }
-        const weight = extraSteps === 0 ? 3 : 1.4;
+
+        let weight = extraSteps === 0 ? 2.2 : 1.8;
+        const isTurn = Boolean(prevDir && (candidate.dr !== prevDir.dr || candidate.dc !== prevDir.dc));
+        const onPerimeter =
+          candidate.row === 0 ||
+          candidate.row === boardGrid.rows - 1 ||
+          candidate.col === 0 ||
+          candidate.col === boardGrid.cols - 1;
+
+        if (pattern === "zigzag") {
+          weight *= isTurn ? 2.4 : 0.7;
+        } else if (pattern === "perimeter") {
+          weight *= onPerimeter ? 2.6 : 0.75;
+        } else if (pattern === "staircase") {
+          weight *= extraSteps === 0 && isTurn ? 2.8 : 1.0;
+        } else {
+          // "winding" favors longer scenic detours when slack allows
+          weight *= extraSteps > 0 ? 2.0 : 1.1;
+        }
+
         return { candidate, weight };
       });
 
@@ -287,7 +344,6 @@
       let r = start.row;
       let c = start.col;
 
-      // Single turn: either traverse columns first then row, or row first then columns.
       const goHorizontalFirst = this.rng() < 0.7;
       if (goHorizontalFirst) {
         while (c !== destination.col) {
@@ -361,5 +417,7 @@
     }
   }
 
+  TileMemory.PATH_PATTERNS = PATH_PATTERNS;
+  TileMemory.countPathTurns = countPathTurns;
   TileMemory.TileGenerator = TileGenerator;
 })(window);

@@ -120,9 +120,12 @@
           <span class="hud-label">Moves</span>
           <strong class="hud-value" id="hud-moves">0</strong>
         </div>
-        <div class="hud-card">
+        <div class="hud-card" id="hud-time-card">
           <span class="hud-label">Time</span>
           <strong class="hud-value" id="hud-time">No Timer</strong>
+          <div class="hud-time-track is-hidden" id="hud-time-track" aria-hidden="true">
+            <div class="hud-time-fill" id="hud-time-fill"></div>
+          </div>
         </div>
       </div>
     </header>
@@ -151,10 +154,10 @@
             </div>
           </div>
 
-          <!-- Game Over Overlay (Trap Triggered) -->
+          <!-- Game Over Overlay (Trap Triggered / Time Expired) -->
           <div class="gameover-overlay is-hidden" id="gameover-overlay" role="alertdialog" aria-modal="true" aria-labelledby="gameover-title" aria-hidden="true">
             <div class="gameover-card">
-              <span class="gameover-badge">Danger • Trap Triggered</span>
+              <span class="gameover-badge" id="gameover-badge">Danger • Trap Triggered</span>
               <h3 class="gameover-title" id="gameover-title">Game Over</h3>
               <p class="gameover-message" id="gameover-message">
                 You stepped on a hidden trap. Watch the route carefully and try again!
@@ -329,6 +332,7 @@
   <script defer src="js/core/boardGrid.js"></script>
   <script defer src="js/core/tileGenerator.js"></script>
   <script defer src="js/core/blockerSystem.js"></script>
+  <script defer src="js/core/levelTimer.js"></script>
   <script defer src="js/core/previewController.js"></script>
   <script defer src="js/core/tileInteraction.js"></script>
   <script defer src="js/core/playerCharacter.js"></script>

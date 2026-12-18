@@ -7,6 +7,7 @@
     IDLE: "idle",
     PLAYING: "playing",
     TRAPPED: "trapped",
+    TIMED_OUT: "timed_out",
     COMPLETED: "completed",
   });
 
@@ -36,6 +37,18 @@
       this.currentPos = null;
       this.visitedSafeIds.clear();
       this._lastMoveAt = -Infinity;
+    }
+
+    /**
+     * Marks the active attempt as timed out so no further moves are accepted.
+     * @returns {boolean}
+     */
+    expireTime() {
+      if (this.status !== ATTEMPT_STATUS.PLAYING) {
+        return false;
+      }
+      this.status = ATTEMPT_STATUS.TIMED_OUT;
+      return true;
     }
 
     /**

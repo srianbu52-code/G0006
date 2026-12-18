@@ -39,6 +39,7 @@
       this.renderer = null;
       this.hudManager = null;
       this.previewController = null;
+      this.levelTimer = null;
     }
 
     /**
@@ -128,6 +129,15 @@
 
       this.previewController = new TileMemory.PreviewController({
         onStateChange: (snapshot) => this._handlePhaseChange(snapshot),
+      });
+
+      this.levelTimer = new TileMemory.LevelTimer({
+        onTick: (timerSnapshot) => {
+          if (this.hudManager) {
+            this.hudManager.updateTimerDisplay(timerSnapshot);
+          }
+        },
+        onExpire: () => this._handleTimeExpired(),
       });
 
       this._bindCanvasEvents(canvas);
@@ -286,6 +296,9 @@
      */
     _handleTrapTriggered() {
       this._clearOutcomeTimer();
+      if (this.levelTimer) {
+        this.levelTimer.stop();
+      }
       if (this.blockerSystem) {
         this.blockerSystem.stop();
       }
@@ -298,9 +311,39 @@
       this._outcomeTimerId = global.setTimeout(() => {
         this._outcomeTimerId = null;
         if (this.currentScreen === "game") {
-          this.hudManager.showGameOverOverlay(stats, level);
+          this.hudManager.showGameOverOverlay(stats, level, "trap");
         }
       }, 260);
+    }
+
+    /**
+     * Stops movement and shows the Time's Up Game Over overlay when the countdown reaches 0.
+     */
+    _handleTimeExpired() {
+      if (!this.tileInteraction.expireTime()) {
+        return;
+      }
+
+      this._clearOutcomeTimer();
+      if (this.blockerSystem) {
+        this.blockerSystem.stop();
+      }
+
+      const canvas = document.getElementById("game-canvas");
+      this.hoveredTileId = null;
+      if (canvas) {
+        canvas.style.cursor = "default";
+      }
+
+      const stats = {
+        score: this.tileInteraction.score,
+        moves: this.tileInteraction.moves,
+      };
+
+      if (this.currentScreen === "game") {
+        this.hudManager.showGameOverOverlay(stats, this.activeLevel, "timeout");
+        this.render();
+      }
     }
 
     /**
@@ -310,6 +353,9 @@
      */
     _handleDestinationReached(nowMs) {
       this._clearOutcomeTimer();
+      if (this.levelTimer) {
+        this.levelTimer.stop();
+      }
       if (this.blockerSystem) {
         this.blockerSystem.stop();
       }
@@ -451,10 +497,13 @@
       this._celebrationStartMs = null;
       this.currentScreen = "game";
       this.tileInteraction.reset();
+      if (this.levelTimer) {
+        this.levelTimer.reset(this.activeLevel.timeLimitSec);
+      }
       this.hoveredTileId = null;
       this.playerCharacter.placeAt(this.boardGrid.start.row, this.boardGrid.start.col);
       this.hudManager.updateActiveLevel(this.activeLevel);
-      if (!this.activeLevel.isTutorial || !this.isTutorialFirstAttempt) {
+      if (!this.activeLevel.isTutorial && (this.activeLevel.blockerCount || 0) === 0 && this.activeLevel.id !== 3) {
         this.hudManager.updateTutorialHint(false);
       }
       this.hudManager.showGameScreen();
@@ -481,6 +530,9 @@
       this.hoveredTileId = null;
       this.tileInteraction.reset();
       this._stopRenderLoop();
+      if (this.levelTimer) {
+        this.levelTimer.stop();
+      }
       if (this.blockerSystem) {
         this.blockerSystem.stop();
       }
@@ -507,13 +559,19 @@
       if (this.previewController) {
         this.previewController.stop();
       }
+      if (this.levelTimer) {
+        this.levelTimer.stop();
+      }
       this.hoveredTileId = null;
       this.tileInteraction.reset();
       this.activeLevel = TileMemory.getLevelById(levelId);
       this.boardGrid = this._createPopulatedBoard(this.activeLevel);
       this.playerCharacter.placeAt(this.boardGrid.start.row, this.boardGrid.start.col);
       this.hudManager.updateActiveLevel(this.activeLevel);
-      if (!this.activeLevel.isTutorial || !this.isTutorialFirstAttempt) {
+      if (this.levelTimer) {
+        this.levelTimer.reset(this.activeLevel.timeLimitSec);
+      }
+      if (!this.activeLevel.isTutorial && (this.activeLevel.blockerCount || 0) === 0 && this.activeLevel.id !== 3) {
         this.hudManager.updateTutorialHint(false);
       }
 
@@ -549,12 +607,18 @@
       if (this.previewController) {
         this.previewController.stop();
       }
+      if (this.levelTimer) {
+        this.levelTimer.stop();
+      }
       this.hoveredTileId = null;
       this.tileInteraction.reset();
       this.boardGrid = this._createPopulatedBoard(this.activeLevel);
       this.playerCharacter.placeAt(this.boardGrid.start.row, this.boardGrid.start.col);
       this.hudManager.updateActiveLevel(this.activeLevel);
-      if (!this.activeLevel.isTutorial || !this.isTutorialFirstAttempt) {
+      if (this.levelTimer) {
+        this.levelTimer.reset(this.activeLevel.timeLimitSec);
+      }
+      if (!this.activeLevel.isTutorial && (this.activeLevel.blockerCount || 0) === 0 && this.activeLevel.id !== 3) {
         this.hudManager.updateTutorialHint(false);
       }
 
@@ -572,6 +636,11 @@
       if (snapshot.phase === TileMemory.GAME_PHASES.ACTIVE) {
         this.tileInteraction.beginAttempt(this.boardGrid);
         this.playerCharacter.placeAt(this.boardGrid.start.row, this.boardGrid.start.col);
+        if (this.levelTimer) {
+          this.levelTimer.start(this.activeLevel.timeLimitSec);
+        }
+      } else if (this.levelTimer && snapshot.phase === TileMemory.GAME_PHASES.PREVIEW) {
+        this.levelTimer.reset(this.activeLevel.timeLimitSec);
       }
 
       if (this.hudManager) {
@@ -594,10 +663,29 @@
 
       const { GAME_PHASES } = TileMemory;
       const hasBlockers = (this.activeLevel.blockerCount || 0) > 0;
+      const isTimedIntro = this.activeLevel.id === 3 && typeof this.activeLevel.timeLimitSec === "number";
       const showTutorial = Boolean(this.activeLevel.isTutorial && this.isTutorialFirstAttempt);
 
-      if (!showTutorial && !hasBlockers) {
+      if (!showTutorial && !hasBlockers && !isTimedIntro) {
         this.hudManager.updateTutorialHint(false);
+        return;
+      }
+
+      if (isTimedIntro) {
+        let timerMsg = `Countdown Challenge (${this.activeLevel.timeLimitSec}s): Recall the safe route and avoid the 7 hidden traps!`;
+        if (result && result.outcome === "goal") {
+          timerMsg = "Awesome! You beat the countdown and reached GOAL safely.";
+        } else if (result && result.outcome === "trap") {
+          timerMsg = "That tile was a hidden trap! Click Retry Level to try again.";
+        } else if (phase === GAME_PHASES.PREVIEW) {
+          timerMsg = `Memorize the longer safe path carefully — the ${this.activeLevel.timeLimitSec}s timer starts after the preview!`;
+        } else if (phase === GAME_PHASES.COUNTDOWN) {
+          timerMsg = `Get ready! Timer (${this.activeLevel.timeLimitSec}s) starts right after the countdown.`;
+        }
+        this.hudManager.updateTutorialHint(true, timerMsg, {
+          badge: `${this.activeLevel.timeLimitSec}s Timer`,
+          variant: "timer",
+        });
         return;
       }
 

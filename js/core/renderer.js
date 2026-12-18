@@ -189,7 +189,9 @@
 
       const outerPadX = Math.max(14, Math.round(width * 0.035));
       const hasGuideBanner = Boolean(
-        boardGrid.level.isTutorial || (boardGrid.level.blockerCount || 0) > 0
+        boardGrid.level.isTutorial ||
+          (boardGrid.level.blockerCount || 0) > 0 ||
+          boardGrid.level.id === 3
       );
       const topReserve = hasGuideBanner ? 74 : 42;
       const bottomReserve = 48;
