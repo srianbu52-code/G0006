@@ -576,6 +576,17 @@ body {
   line-height: 1.5;
 }
 
+.level-select-record {
+  color: #fde68a;
+  font-size: 0.76rem;
+  font-weight: 700;
+  letter-spacing: 0.015em;
+}
+
+.is-locked .level-select-record {
+  color: #778397;
+}
+
 .is-locked .level-select-meta {
   color: #6f7b8e;
 }
@@ -1926,7 +1937,7 @@ body {
 .victory-stats {
   width: 100%;
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 10px;
   margin-top: 2px;
 }
@@ -1952,6 +1963,13 @@ body {
   font-size: 1.25rem;
   font-weight: 800;
   color: var(--text-primary);
+}
+
+.victory-rating strong {
+  color: #fcd34d;
+  font-size: 1.08rem;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
 }
 
 .victory-actions {

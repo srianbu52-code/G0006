@@ -33,6 +33,7 @@
       this.highestUnlockedLevel = 1;
       this.completedLevels = new Set();
       this.bestScores = {};
+      this.bestStars = {};
       this.gameCompleted = false;
 
       this.load();
@@ -57,6 +58,7 @@
       this.highestUnlockedLevel = 1;
       this.completedLevels.clear();
       this.bestScores = {};
+      this.bestStars = {};
       this.gameCompleted = false;
 
       if (!this.storage) {
@@ -97,6 +99,23 @@
             });
           }
 
+          if (parsed.bestStars && typeof parsed.bestStars === "object") {
+            Object.entries(parsed.bestStars).forEach(([key, val]) => {
+              const id = Number.parseInt(key, 10);
+              const stars = Number(val);
+              if (
+                Number.isFinite(id) &&
+                id >= 1 &&
+                id <= this.totalLevels &&
+                Number.isInteger(stars) &&
+                stars >= 0 &&
+                stars <= 3
+              ) {
+                this.bestStars[id] = stars;
+              }
+            });
+          }
+
           this.gameCompleted =
             Boolean(parsed.gameCompleted) ||
             this.completedLevels.has(this.totalLevels);
@@ -128,6 +147,7 @@
           highestUnlockedLevel: this.highestUnlockedLevel,
           completedLevels: Array.from(this.completedLevels).sort((a, b) => a - b),
           bestScores: this.bestScores,
+          bestStars: this.bestStars,
           gameCompleted: this.gameCompleted,
         };
         this.storage.setItem(STORAGE_KEY_PROGRESSION, JSON.stringify(payload));
@@ -183,18 +203,28 @@
     }
 
     /**
+     * Returns the best recorded star rating for levelId, or 0 if not completed.
+     * @param {number} levelId
+     * @returns {number}
+     */
+    getBestStars(levelId) {
+      return this.bestStars[levelId] || 0;
+    }
+
+    /**
      * Marks levelId as completed, unlocks levelId + 1 (if levelId was the
-     * frontier unlocked level and < totalLevels), records best score,
+     * frontier unlocked level and < totalLevels), records best score and stars,
      * and marks the entire game completed when Level 5 finishes.
      * @param {number} levelId
      * @param {number} [score]
+     * @param {number} [stars]
      * @returns {{
      *   newlyCompleted: boolean,
      *   unlockedNextLevelId: number|null,
      *   gameCompleted: boolean
      * }}
      */
-    completeLevel(levelId, score = 0) {
+    completeLevel(levelId, score = 0, stars = 0) {
       if (!this.isUnlocked(levelId)) {
         return {
           newlyCompleted: false,
@@ -206,8 +236,20 @@
       const newlyCompleted = !this.completedLevels.has(levelId);
       this.completedLevels.add(levelId);
 
-      if (typeof score === "number" && score > (this.bestScores[levelId] || 0)) {
+      if (
+        typeof score === "number" &&
+        Number.isFinite(score) &&
+        score > (this.bestScores[levelId] || 0)
+      ) {
         this.bestScores[levelId] = score;
+      }
+
+      const validStars =
+        typeof stars === "number" && Number.isInteger(stars)
+          ? Math.max(0, Math.min(3, stars))
+          : 0;
+      if (validStars > (this.bestStars[levelId] || 0)) {
+        this.bestStars[levelId] = validStars;
       }
 
       let unlockedNextLevelId = null;
@@ -248,6 +290,7 @@
       this.highestUnlockedLevel = 1;
       this.completedLevels.clear();
       this.bestScores = {};
+      this.bestStars = {};
       this.gameCompleted = false;
       this.save();
     }

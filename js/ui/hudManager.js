@@ -19,6 +19,16 @@
   }
 
   /**
+   * Formats a 0-3 star rating for visible and accessible result labels.
+   * @param {number} stars
+   * @returns {string}
+   */
+  function formatStars(stars) {
+    const earned = Math.max(0, Math.min(3, Math.floor(stars || 0)));
+    return `${"★".repeat(earned)}${"☆".repeat(3 - earned)}`;
+  }
+
+  /**
    * Manages Main Menu navigation, modals, HUD metrics, level unlocking UI,
    * and Game Over / Victory outcome overlays.
    */
@@ -118,6 +128,7 @@
         victoryMessage: document.getElementById("victory-message"),
         victoryScore: document.getElementById("victory-score"),
         victoryMoves: document.getElementById("victory-moves"),
+        victoryStars: document.getElementById("victory-stars"),
         btnVictoryContinue: document.getElementById("btn-victory-continue"),
         btnVictoryReplay: document.getElementById("btn-victory-replay"),
         btnVictoryLevels: document.getElementById("btn-victory-levels"),
@@ -258,6 +269,10 @@
         meta.className = "level-select-meta";
         meta.textContent = `${level.rows} × ${level.cols} board • ${totalTiles} tiles • ${timeText}`;
 
+        const record = document.createElement("span");
+        record.className = "level-select-record";
+        record.textContent = "Best — • ☆☆☆";
+
         const footer = document.createElement("span");
         footer.className = "level-select-card-footer";
         const pill = document.createElement("span");
@@ -272,6 +287,7 @@
         card.appendChild(top);
         card.appendChild(title);
         card.appendChild(meta);
+        card.appendChild(record);
         card.appendChild(footer);
 
         card.addEventListener("click", () => {
@@ -288,7 +304,14 @@
         });
 
         container.appendChild(card);
-        this._levelCards.set(level.id, { card, pill, stateBadge, action, level });
+        this._levelCards.set(level.id, {
+          card,
+          pill,
+          stateBadge,
+          action,
+          record,
+          level,
+        });
       });
     }
 
@@ -324,7 +347,7 @@
         }
       });
 
-      this._levelCards.forEach(({ card, pill, stateBadge, action, level }, id) => {
+      this._levelCards.forEach(({ card, pill, stateBadge, action, record, level }, id) => {
         const status = progressionManager.getLevelStatus(id);
         const isLocked = status === "locked";
         const isCompleted = status === "completed";
@@ -350,6 +373,18 @@
           stateBadge.textContent = "Unlocked";
           action.textContent = "Play level";
         }
+        const bestScore = progressionManager.getBestScore(id);
+        const bestStars = progressionManager.getBestStars(id);
+        record.textContent =
+          bestScore > 0
+            ? `Best ${bestScore.toLocaleString()} • ${formatStars(bestStars)}`
+            : "Best — • ☆☆☆";
+        record.setAttribute(
+          "aria-label",
+          bestScore > 0
+            ? `Best score ${bestScore}, ${bestStars} of 3 stars`
+            : "No score or stars recorded"
+        );
       });
 
       if (this.elements.menuLevelsSub) {
@@ -811,6 +846,14 @@
       }
       if (this.elements.victoryMoves) {
         this.elements.victoryMoves.textContent = String(stats.moves);
+      }
+      const earnedStars = Math.max(0, Math.min(3, Math.floor(stats.stars || 0)));
+      if (this.elements.victoryStars) {
+        this.elements.victoryStars.textContent = formatStars(earnedStars);
+        this.elements.victoryStars.setAttribute(
+          "aria-label",
+          `${earnedStars} out of 3 stars`
+        );
       }
       if (this.elements.victoryLevel) {
         this.elements.victoryLevel.textContent = `Level ${level.id} • ${level.name}`;

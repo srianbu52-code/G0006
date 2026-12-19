@@ -12,6 +12,16 @@
   });
 
   const CLICK_DEBOUNCE_MS = 90;
+  const SCORE_RULES = Object.freeze({
+    SAFE_TILE: 100,
+    DESTINATION: 250,
+    INCORRECT_SELECTION_PENALTY: 100,
+    CLEAN_RUN_BONUS: 200,
+    EFFICIENCY_BONUS: 300,
+    EXTRA_MOVE_PENALTY: 50,
+    TIME_BONUS_PER_SECOND: 10,
+    FINAL_LEVEL_BONUS: 500,
+  });
 
   /**
    * Manages grid-constrained player movement (mouse clicks and keyboard arrows),
@@ -22,6 +32,7 @@
       this.status = ATTEMPT_STATUS.IDLE;
       this.moves = 0;
       this.score = 0;
+      this.mistakes = 0;
       this.currentPos = null;
       this.visitedSafeIds = new Set();
       this._lastMoveAt = -Infinity;
@@ -34,6 +45,7 @@
       this.status = ATTEMPT_STATUS.IDLE;
       this.moves = 0;
       this.score = 0;
+      this.mistakes = 0;
       this.currentPos = null;
       this.visitedSafeIds.clear();
       this._lastMoveAt = -Infinity;
@@ -60,6 +72,7 @@
       const { TILE_STATES } = TileMemory;
       this.moves = 0;
       this.score = 0;
+      this.mistakes = 0;
       this.currentPos = null;
       this.visitedSafeIds.clear();
       this._lastMoveAt = -Infinity;
@@ -217,7 +230,7 @@
         this.currentPos = { row: tile.row, col: tile.col };
 
         if (isFirstVisit) {
-          this.score += 100;
+          this.score += SCORE_RULES.SAFE_TILE;
         }
 
         const reachedGoal =
@@ -226,7 +239,7 @@
 
         if (reachedGoal) {
           this.status = ATTEMPT_STATUS.COMPLETED;
-          this.score += 250;
+          this.score += SCORE_RULES.DESTINATION;
           return { accepted: true, outcome: "goal", tile };
         }
 
@@ -236,10 +249,16 @@
       // Trap tile: reveal warning state and stop movement (character does not move onto traps).
       tile.state = TILE_STATES.TRIGGERED;
       this.status = ATTEMPT_STATUS.TRAPPED;
+      this.mistakes += 1;
+      this.score = Math.max(
+        0,
+        this.score - SCORE_RULES.INCORRECT_SELECTION_PENALTY
+      );
       return { accepted: true, outcome: "trap", tile };
     }
   }
 
   TileMemory.ATTEMPT_STATUS = ATTEMPT_STATUS;
+  TileMemory.SCORE_RULES = SCORE_RULES;
   TileMemory.TileInteraction = TileInteraction;
 })(window);

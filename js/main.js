@@ -39,6 +39,7 @@
       this._animRafId = null;
       this._outcomeTimerId = null;
       this._celebrationStartMs = null;
+      this._completionScored = false;
 
       this.canvasManager = null;
       this.renderer = null;
@@ -373,6 +374,14 @@
      * @param {number} nowMs
      */
     _handleDestinationReached(nowMs) {
+      if (
+        this._completionScored ||
+        this.tileInteraction.status !== TileMemory.ATTEMPT_STATUS.COMPLETED
+      ) {
+        return;
+      }
+      this._completionScored = true;
+
       this._clearOutcomeTimer();
       if (this.levelTimer) {
         this.levelTimer.stop();
@@ -384,13 +393,33 @@
 
       const totalLevels = TileMemory.LEVELS.length;
       const isFinalLevel = this.activeLevel.id >= totalLevels;
+      const scoreRules = TileMemory.SCORE_RULES;
+      const optimalMoves = Math.max(1, this.boardGrid.getSafePath().length - 1);
+      const extraMoves = Math.max(0, this.tileInteraction.moves - optimalMoves);
+      const efficiencyBonus = Math.max(
+        0,
+        scoreRules.EFFICIENCY_BONUS -
+          extraMoves * scoreRules.EXTRA_MOVE_PENALTY
+      );
+      const isCleanRun = this.tileInteraction.mistakes === 0;
+      const cleanRunBonus = isCleanRun ? scoreRules.CLEAN_RUN_BONUS : 0;
 
       const timeBonus =
         this.levelTimer && this.levelTimer.isTimed
-          ? (this.levelTimer.getRemainingSeconds() || 0) * 10
+          ? (this.levelTimer.getRemainingSeconds() || 0) *
+            scoreRules.TIME_BONUS_PER_SECOND
           : 0;
-      const grandmasterBonus = isFinalLevel ? 500 : 0;
-      this.tileInteraction.score += timeBonus + grandmasterBonus;
+      const grandmasterBonus = isFinalLevel ? scoreRules.FINAL_LEVEL_BONUS : 0;
+      this.tileInteraction.score +=
+        efficiencyBonus + cleanRunBonus + timeBonus + grandmasterBonus;
+
+      const twoStarMoveLimit = Math.max(2, Math.ceil(optimalMoves * 0.25));
+      let stars = 1;
+      if (isCleanRun && extraMoves <= 1) {
+        stars = 3;
+      } else if (isCleanRun && extraMoves <= twoStarMoveLimit) {
+        stars = 2;
+      }
 
       if (this.hudManager && this.hudManager.elements.hudScore) {
         this.hudManager.elements.hudScore.textContent = String(this.tileInteraction.score);
@@ -402,7 +431,8 @@
 
       this.progressionManager.completeLevel(
         this.activeLevel.id,
-        this.tileInteraction.score
+        this.tileInteraction.score,
+        stars
       );
       if (this.hudManager) {
         this.hudManager.updateProgressionState(this.progressionManager);
@@ -411,6 +441,7 @@
       const stats = {
         score: this.tileInteraction.score,
         moves: this.tileInteraction.moves,
+        stars,
       };
       const level = this.activeLevel;
 
@@ -653,6 +684,7 @@
       this._clearPauseState();
       this._clearOutcomeTimer();
       this._celebrationStartMs = null;
+      this._completionScored = false;
       this.currentScreen = "game";
       this.tileInteraction.reset();
       if (this.levelTimer) {
@@ -690,6 +722,7 @@
       this._clearPauseState();
       this._clearOutcomeTimer();
       this._celebrationStartMs = null;
+      this._completionScored = false;
       this.currentScreen = "menu";
       this.hoveredTileId = null;
       this.tileInteraction.reset();
@@ -715,6 +748,7 @@
       this._clearPauseState();
       this._clearOutcomeTimer();
       this._celebrationStartMs = null;
+      this._completionScored = false;
       this.currentScreen = "levels";
       this.hoveredTileId = null;
       this.tileInteraction.reset();
@@ -747,6 +781,7 @@
       this._clearPauseState();
       this._clearOutcomeTimer();
       this._celebrationStartMs = null;
+      this._completionScored = false;
       if (this.previewController) {
         this.previewController.stop();
       }
@@ -798,6 +833,7 @@
       this._clearPauseState();
       this._clearOutcomeTimer();
       this._celebrationStartMs = null;
+      this._completionScored = false;
       if (this.previewController) {
         this.previewController.stop();
       }
