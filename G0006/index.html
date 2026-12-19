@@ -1,0 +1,474 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tile Memory — 2D HTML5 Puzzle Game</title>
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <!-- Screen 1: Main Menu -->
+  <main class="menu-screen" id="main-menu" aria-label="Main Menu">
+    <div class="menu-backdrop" aria-hidden="true">
+      <div class="glow-orb glow-orb-1"></div>
+      <div class="glow-orb glow-orb-2"></div>
+      <div class="bg-grid-pattern"></div>
+    </div>
+
+    <section class="menu-card">
+      <!-- Decorative Puzzle Tile Emblem -->
+      <div class="puzzle-emblem" aria-hidden="true">
+        <div class="emblem-tile tile-indigo">
+          <span class="tile-shape shape-diamond"></span>
+        </div>
+        <div class="emblem-tile tile-cyan">
+          <span class="tile-shape shape-circle"></span>
+        </div>
+        <div class="emblem-tile tile-amber">
+          <span class="tile-shape shape-ring"></span>
+        </div>
+        <div class="emblem-tile tile-emerald">
+          <span class="tile-shape shape-square"></span>
+        </div>
+      </div>
+
+      <span class="menu-kicker">2D Memory Puzzle</span>
+      <h1 class="menu-title">Tile Memory</h1>
+      <p class="menu-tagline">
+        Memorize safe floor tiles, avoid hidden traps, and cross from Start to Goal across 5 puzzle levels.
+      </p>
+
+      <nav class="menu-actions" aria-label="Primary Menu">
+        <button type="button" class="menu-btn menu-btn-play" id="btn-play">
+          <span class="menu-btn-icon" aria-hidden="true">▶</span>
+          <span class="menu-btn-content">
+            <span class="menu-btn-label">Play</span>
+            <span class="menu-btn-sub" id="menu-play-sub">Level 1 • Tutorial (2 × 3)</span>
+          </span>
+          <span class="menu-btn-arrow" aria-hidden="true">→</span>
+        </button>
+
+        <div class="menu-secondary-row">
+          <button type="button" class="menu-btn menu-btn-secondary" id="btn-level-select">
+            <span class="menu-btn-icon" aria-hidden="true">⊞</span>
+            <span class="menu-btn-content">
+              <span class="menu-btn-label">Level Selection</span>
+              <span class="menu-btn-sub" id="menu-levels-sub">1 / 5 Unlocked • 0 Completed</span>
+            </span>
+          </button>
+
+          <button type="button" class="menu-btn menu-btn-secondary" id="btn-how-to-play">
+            <span class="menu-btn-icon" aria-hidden="true">?</span>
+            <span class="menu-btn-content">
+              <span class="menu-btn-label">How to Play</span>
+              <span class="menu-btn-sub">Rules &amp; Tips</span>
+            </span>
+          </button>
+        </div>
+      </nav>
+
+      <footer class="menu-footer">
+        <span class="status-dot" id="menu-status-dot" aria-hidden="true"></span>
+        <span id="menu-status-text">Level 1 Unlocked • Complete levels to unlock more</span>
+      </footer>
+    </section>
+  </main>
+
+  <!-- How to Play Screen -->
+  <main class="howto-screen is-hidden" id="how-to-play-screen" aria-label="How to Play" aria-hidden="true">
+    <div class="menu-backdrop" aria-hidden="true">
+      <div class="glow-orb glow-orb-1"></div>
+      <div class="glow-orb glow-orb-2"></div>
+      <div class="bg-grid-pattern"></div>
+    </div>
+
+    <section class="howto-content">
+      <header class="howto-header">
+        <button type="button" class="btn btn-back" id="btn-howto-back">
+          <span aria-hidden="true">←</span>
+          <span>Back</span>
+        </button>
+        <div class="howto-heading">
+          <span class="menu-kicker">Your First Steps</span>
+          <h1 class="menu-title">How to Play</h1>
+          <p>Remember the safe path, then guide your player to the goal.</p>
+        </div>
+        <span class="howto-level-badge"><span aria-hidden="true">✦</span> Beginner friendly</span>
+      </header>
+
+      <section class="howto-objective" aria-labelledby="howto-objective-title">
+        <div class="howto-objective-copy">
+          <span class="howto-section-label">THE GOAL</span>
+          <h2 id="howto-objective-title">Cross the board without stepping on a trap.</h2>
+          <p>Start at the lower-left corner. Remember the glowing safe tiles and travel one tile at a time to the golden GOAL in the upper-right.</p>
+        </div>
+        <div class="howto-legend" aria-label="Tile guide">
+          <div class="howto-legend-item">
+            <span class="howto-legend-tile howto-tile-safe" aria-hidden="true">✓</span>
+            <span><strong>Safe tile</strong><small>Glows during the preview</small></span>
+          </div>
+          <div class="howto-legend-item">
+            <span class="howto-legend-tile howto-tile-trap" aria-hidden="true">!</span>
+            <span><strong>Trap tile</strong><small>Hidden after the preview</small></span>
+          </div>
+        </div>
+      </section>
+
+      <section class="howto-preview" aria-labelledby="howto-preview-title">
+        <div class="howto-section-heading">
+          <span class="howto-section-label">A QUICK LOOK</span>
+          <h2 id="howto-preview-title">Watch the path. Then remember it.</h2>
+          <p>At the start of a level, safe tiles glow for a few seconds. Then the board hides them, so use your memory to choose.</p>
+        </div>
+        <div class="howto-example-grid">
+          <figure class="howto-example-card">
+            <figcaption>
+              <span class="howto-example-step">1</span>
+              <span><strong>During preview</strong><small>Green tiles are safe.</small></span>
+            </figcaption>
+            <div class="howto-demo-board howto-demo-board-preview" role="img" aria-label="Example preview: a glowing safe route leads from Start in the lower-left to Goal in the upper-right">
+              <span class="howto-demo-tile howto-demo-safe">✓</span>
+              <span class="howto-demo-tile howto-demo-safe">✓</span>
+              <span class="howto-demo-tile howto-demo-safe">✓</span>
+              <span class="howto-demo-tile howto-demo-goal">★</span>
+              <span class="howto-demo-tile howto-demo-safe">✓</span>
+              <span class="howto-demo-tile"></span>
+              <span class="howto-demo-tile"></span>
+              <span class="howto-demo-tile"></span>
+              <span class="howto-demo-tile howto-demo-start">S</span>
+              <span class="howto-demo-tile"></span>
+              <span class="howto-demo-tile"></span>
+              <span class="howto-demo-tile"></span>
+            </div>
+            <div class="howto-board-labels"><span>START</span><span>GOAL</span></div>
+          </figure>
+
+          <figure class="howto-example-card">
+            <figcaption>
+              <span class="howto-example-step">2</span>
+              <span><strong>When tiles hide</strong><small>Follow the route you remember.</small></span>
+            </figcaption>
+            <div class="howto-demo-board howto-demo-board-hidden" role="img" aria-label="Example board after the preview: tiles look alike, and the player starts at the lower-left">
+              <span class="howto-demo-tile"></span>
+              <span class="howto-demo-tile"></span>
+              <span class="howto-demo-tile"></span>
+              <span class="howto-demo-tile howto-demo-goal">★</span>
+              <span class="howto-demo-tile"></span>
+              <span class="howto-demo-tile"></span>
+              <span class="howto-demo-tile"></span>
+              <span class="howto-demo-tile"></span>
+              <span class="howto-demo-tile howto-demo-player" aria-hidden="true">●</span>
+              <span class="howto-demo-tile"></span>
+              <span class="howto-demo-tile"></span>
+              <span class="howto-demo-tile"></span>
+            </div>
+            <div class="howto-board-labels"><span>YOU ARE HERE</span><span>GOAL</span></div>
+          </figure>
+        </div>
+        <p class="howto-trap-note"><span class="howto-legend-tile howto-tile-trap" aria-hidden="true">!</span><span><strong>Watch out:</strong> traps stay hidden when the glow disappears. Covered tiles look alike, so trust your memory.</span></p>
+      </section>
+
+      <section class="howto-steps-section" aria-labelledby="howto-steps-title">
+        <div class="howto-section-heading">
+          <span class="howto-section-label">FOUR EASY STEPS</span>
+          <h2 id="howto-steps-title">Ready, remember, go!</h2>
+        </div>
+        <ol class="howto-step-list">
+          <li class="howto-step-card">
+            <span class="howto-step-number">1</span>
+            <div><h3>Watch the preview</h3><p>Look for the green glow. Those tiles show a safe way across the board.</p></div>
+            <span class="howto-step-art howto-art-glow" aria-hidden="true">✓</span>
+          </li>
+          <li class="howto-step-card">
+            <span class="howto-step-number">2</span>
+            <div><h3>Remember the route</h3><p>Keep the order and turns in mind. When the countdown ends, the safe tiles look covered again.</p></div>
+            <span class="howto-step-art howto-art-memory" aria-hidden="true">◷</span>
+          </li>
+          <li class="howto-step-card">
+            <span class="howto-step-number">3</span>
+            <div><h3>Move one tile at a time</h3><p>Click a tile next to your player, or use the arrow keys. Move up, down, left, or right — no diagonal moves or skipping tiles.</p></div>
+            <span class="howto-step-art howto-art-arrows" aria-hidden="true">↑ ↓ ← →</span>
+          </li>
+          <li class="howto-step-card">
+            <span class="howto-step-number">4</span>
+            <div><h3>Reach the golden GOAL</h3><p>Stay on safe tiles all the way to the upper-right corner. A trap ends the try, but you can always play again.</p></div>
+            <span class="howto-step-art howto-art-goal" aria-hidden="true">★</span>
+          </li>
+        </ol>
+      </section>
+
+      <footer class="howto-footer">
+        <p><span aria-hidden="true">💡</span> Start with Level 1 to practice at your own pace.</p>
+        <div class="howto-actions">
+          <button type="button" class="btn btn-secondary" id="btn-howto-back-bottom">Back to Menu</button>
+          <button type="button" class="btn btn-success howto-play-button" id="btn-howto-play">
+            <span aria-hidden="true">▶</span> Play
+          </button>
+        </div>
+      </footer>
+    </section>
+  </main>
+
+  <!-- Level Selection -->
+  <main class="level-select-screen is-hidden" id="level-select-screen" aria-label="Level Selection" aria-hidden="true">
+    <div class="menu-backdrop" aria-hidden="true">
+      <div class="glow-orb glow-orb-1"></div>
+      <div class="glow-orb glow-orb-2"></div>
+      <div class="bg-grid-pattern"></div>
+    </div>
+
+    <section class="level-select-content">
+      <header class="level-select-header">
+        <button type="button" class="btn btn-back level-select-back" id="btn-levels-back">
+          <span aria-hidden="true">←</span>
+          <span>Main Menu</span>
+        </button>
+        <div class="level-select-heading">
+          <span class="menu-kicker">Choose Your Challenge</span>
+          <h1 class="menu-title">Select a Level</h1>
+          <p>Pick up where you left off. Complete each challenge to unlock the next.</p>
+        </div>
+        <div class="level-select-progress" id="level-select-progress">0 / 5 Completed</div>
+      </header>
+
+      <div class="level-select-grid" id="level-select-grid" aria-label="Available game levels">
+        <!-- Populated by HudManager -->
+      </div>
+
+      <footer class="level-select-footer">
+        <span>Every journey starts with one tile.</span>
+        <button type="button" class="btn btn-subtle" id="btn-reset-progress">Reset Progress</button>
+      </footer>
+    </section>
+  </main>
+
+  <!-- Screen 2: Game Screen -->
+  <div class="app-shell is-hidden" id="game-screen" aria-hidden="true">
+    <!-- Top Game Header & HUD -->
+    <header class="game-header" aria-label="Game HUD">
+      <div class="header-left">
+        <button type="button" class="btn btn-back" id="btn-back-menu" title="Return to Main Menu">
+          <span aria-hidden="true">←</span>
+          <span>Menu</span>
+        </button>
+        <button type="button" class="btn btn-back" id="btn-restart-level" title="Generate New Board &amp; Preview">
+          <span aria-hidden="true">↻</span>
+          <span>Restart</span>
+        </button>
+        <div class="brand">
+          <div class="brand-icon" aria-hidden="true">
+            <span></span><span></span>
+            <span></span><span></span>
+          </div>
+          <div class="brand-text">
+            <h2>Tile Memory</h2>
+            <span class="subtitle">Puzzle Board</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="hud-metrics">
+        <div class="hud-card">
+          <span class="hud-label">Level</span>
+          <strong class="hud-value" id="hud-level">1 / 5</strong>
+        </div>
+        <div class="hud-card" id="hud-difficulty-card">
+          <span class="hud-label">Difficulty</span>
+          <strong class="hud-value" id="hud-difficulty">Beginner</strong>
+        </div>
+        <div class="hud-card" id="hud-grid-card">
+          <span class="hud-label">Grid</span>
+          <strong class="hud-value" id="hud-grid">2 × 3</strong>
+        </div>
+        <div class="hud-card">
+          <span class="hud-label">Score</span>
+          <strong class="hud-value" id="hud-score">0</strong>
+        </div>
+        <div class="hud-card">
+          <span class="hud-label">Moves</span>
+          <strong class="hud-value" id="hud-moves">0</strong>
+        </div>
+        <div class="hud-card" id="hud-time-card">
+          <span class="hud-label">Time</span>
+          <strong class="hud-value" id="hud-time">No Timer</strong>
+          <div class="hud-time-track is-hidden" id="hud-time-track" aria-hidden="true">
+            <div class="hud-time-fill" id="hud-time-fill"></div>
+          </div>
+        </div>
+      </div>
+
+      <section class="hud-progress" aria-label="Player route progress">
+        <div class="hud-progress-heading">
+          <span class="hud-label">Route Progress</span>
+          <strong class="hud-progress-value" id="hud-progress-value">0%</strong>
+        </div>
+        <div
+          class="hud-progress-track"
+          id="hud-progress-track"
+          role="progressbar"
+          aria-label="Progress from start to destination"
+          aria-valuemin="0"
+          aria-valuemax="100"
+          aria-valuenow="0"
+        >
+          <div class="hud-progress-fill" id="hud-progress-fill"></div>
+        </div>
+        <div class="board-status-pill" id="board-status-pill">
+          <span id="board-status-text" role="status" aria-live="polite">
+            Level 1 (Warm Up) • Ready
+          </span>
+          <div class="preview-progress-track is-hidden" id="preview-progress-track" aria-hidden="true">
+            <div class="preview-progress-fill" id="preview-progress-fill"></div>
+          </div>
+        </div>
+      </section>
+    </header>
+
+    <!-- Main Game Workspace -->
+    <div class="game-workspace">
+      <!-- Responsive Canvas Stage -->
+      <section class="canvas-stage" aria-label="Game Canvas Area">
+        <div class="canvas-wrapper" id="canvas-wrapper">
+          <canvas id="game-canvas" aria-label="Tile Memory game board"></canvas>
+
+          <!-- Level Guidance Banner (Tutorial / Blockers) -->
+          <div class="tutorial-banner is-hidden" id="tutorial-banner" role="status" aria-live="polite" aria-hidden="true">
+            <span class="tutorial-pill" id="tutorial-pill">Tutorial</span>
+            <span class="tutorial-text" id="tutorial-text">
+              Watch and memorize the glowing green path to the golden GOAL tile.
+            </span>
+          </div>
+
+          <!-- 3, 2, 1 Countdown Overlay -->
+          <div class="countdown-overlay is-hidden" id="countdown-overlay" aria-live="assertive" aria-hidden="true">
+            <div class="countdown-card">
+              <span class="countdown-kicker">Get Ready</span>
+              <strong class="countdown-number" id="countdown-number">3</strong>
+              <span class="countdown-sub">Recall the safe route</span>
+            </div>
+          </div>
+
+          <!-- Game Over Overlay (Trap Triggered / Time Expired) -->
+          <div class="gameover-overlay is-hidden" id="gameover-overlay" role="alertdialog" aria-modal="true" aria-labelledby="gameover-title" aria-hidden="true">
+            <div class="gameover-card">
+              <div class="gameover-emblem" aria-hidden="true">!</div>
+              <span class="gameover-badge" id="gameover-badge">Danger • Trap Triggered</span>
+              <span class="gameover-level" id="gameover-level">Level 1 • Tutorial</span>
+              <h3 class="gameover-title" id="gameover-title">Game Over</h3>
+              <p class="gameover-message" id="gameover-message">
+                You stepped on a hidden trap. Watch the route carefully and try again!
+              </p>
+              <div class="gameover-stats">
+                <div>
+                  <span>Final Score</span>
+                  <strong id="gameover-score">0</strong>
+                </div>
+                <div>
+                  <span>Moves</span>
+                  <strong id="gameover-moves">0</strong>
+                </div>
+              </div>
+              <div class="gameover-actions">
+                <button type="button" class="btn btn-danger" id="btn-retry-level">
+                  Retry Level
+                </button>
+                <button type="button" class="btn btn-secondary" id="btn-gameover-levels">
+                  Level Selection
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Victory / Final Completion Overlay -->
+          <div class="victory-overlay is-hidden" id="victory-overlay" role="dialog" aria-modal="true" aria-labelledby="victory-title" aria-hidden="true">
+            <div class="victory-card" id="victory-card">
+              <div class="victory-emblem" aria-hidden="true">★</div>
+              <span class="victory-badge" id="victory-badge">Level 1 Complete</span>
+              <span class="victory-level" id="victory-level">Level 1 • Tutorial</span>
+              <h3 class="victory-title" id="victory-title">Victory!</h3>
+              <p class="victory-message" id="victory-message">
+                You safely navigated the path and reached the destination!
+              </p>
+              <div class="victory-stats">
+                <div>
+                  <span>Final Score</span>
+                  <strong id="victory-score">0</strong>
+                </div>
+                <div>
+                  <span>Moves</span>
+                  <strong id="victory-moves">0</strong>
+                </div>
+              </div>
+              <div class="victory-actions">
+                <button type="button" class="btn btn-success" id="btn-victory-continue">
+                  Continue
+                </button>
+                <button type="button" class="btn btn-secondary" id="btn-victory-replay">
+                  Retry Level
+                </button>
+                <button type="button" class="btn btn-secondary" id="btn-victory-levels">
+                  Level Selection
+                </button>
+                <button type="button" class="btn btn-secondary is-hidden" id="btn-victory-menu">
+                  Main Menu
+                </button>
+              </div>
+            </div>
+          </div>
+
+        </div>
+      </section>
+
+      <!-- Level Selection & Info Sidebar -->
+      <aside class="control-panel" aria-label="Level Selection">
+        <div class="panel-section">
+          <div class="panel-header">
+            <h3>Select Level</h3>
+            <span class="panel-tag">5 Prepared</span>
+          </div>
+          <div class="level-list" id="level-list" role="radiogroup" aria-label="Game levels">
+            <!-- Populated by HudManager -->
+          </div>
+        </div>
+
+        <div class="panel-section level-details" id="level-details">
+          <h3>Level Specs</h3>
+          <dl class="specs-grid">
+            <div>
+              <dt>Board Size</dt>
+              <dd id="spec-grid">2 × 3 (6 tiles)</dd>
+            </div>
+            <div>
+              <dt>Tile Mix</dt>
+              <dd id="spec-pairs">4 safe • 2 traps</dd>
+            </div>
+            <div>
+              <dt>Preview Time</dt>
+              <dd id="spec-preview">4.0s</dd>
+            </div>
+            <div>
+              <dt>Time Limit</dt>
+              <dd id="spec-time">No Timer</dd>
+            </div>
+          </dl>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <!-- Ordered Scripts (compatible with both file:// and HTTP servers) -->
+  <script defer src="js/config/levels.js"></script>
+  <script defer src="js/core/canvasManager.js"></script>
+  <script defer src="js/core/boardGrid.js"></script>
+  <script defer src="js/core/tileGenerator.js"></script>
+  <script defer src="js/core/blockerSystem.js"></script>
+  <script defer src="js/core/levelTimer.js"></script>
+  <script defer src="js/core/progressionManager.js"></script>
+  <script defer src="js/core/previewController.js"></script>
+  <script defer src="js/core/tileInteraction.js"></script>
+  <script defer src="js/core/playerCharacter.js"></script>
+  <script defer src="js/core/renderer.js"></script>
+  <script defer src="js/ui/hudManager.js"></script>
+  <script defer src="js/main.js"></script>
+</body>
+</html>
