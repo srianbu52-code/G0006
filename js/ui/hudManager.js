@@ -67,6 +67,7 @@
         btnHowToPlayPlay: document.getElementById("btn-howto-play"),
         btnBackMenu: document.getElementById("btn-back-menu"),
         btnRestartLevel: document.getElementById("btn-restart-level"),
+        btnGameLevels: document.getElementById("btn-game-levels"),
         btnPause: document.getElementById("btn-pause"),
         pauseOverlay: document.getElementById("pause-overlay"),
         btnResume: document.getElementById("btn-resume"),
@@ -501,6 +502,16 @@
         this.elements.btnRestartLevel.addEventListener("click", () => {
           if (typeof this.onRestartLevel === "function") {
             this.onRestartLevel();
+          }
+        });
+      }
+
+      if (this.elements.btnGameLevels) {
+        this.elements.btnGameLevels.addEventListener("click", () => {
+          if (typeof this.onShowLevelSelect === "function") {
+            this.onShowLevelSelect();
+          } else {
+            this.showLevelSelectScreen();
           }
         });
       }

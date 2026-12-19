@@ -646,6 +646,10 @@
      * sizes the canvas, and starts the memory preview + 3, 2, 1 countdown.
      */
     openGameScreen() {
+      if (this.currentScreen === "game") {
+        return;
+      }
+
       this._clearPauseState();
       this._clearOutcomeTimer();
       this._celebrationStartMs = null;
