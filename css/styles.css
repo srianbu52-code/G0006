@@ -1063,6 +1063,21 @@ body {
   transform: translateY(-1px);
 }
 
+.btn-pause {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: #cffafe;
+  background: rgba(8, 47, 73, 0.75);
+  border-color: rgba(34, 211, 238, 0.34);
+}
+
+.btn-pause:hover {
+  background: rgba(14, 116, 144, 0.5);
+  border-color: rgba(34, 211, 238, 0.7);
+  transform: translateY(-1px);
+}
+
 .brand {
   display: flex;
   align-items: center;
@@ -1422,6 +1437,92 @@ body {
   color: var(--text-secondary);
 }
 
+/* Pause Menu */
+.pause-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 110;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  overflow-y: auto;
+  background:
+    radial-gradient(ellipse at 50% 12%, rgba(34, 211, 238, 0.16), transparent 58%),
+    rgba(5, 11, 24, 0.8);
+  backdrop-filter: blur(9px);
+  animation: overlayFadeIn 0.24s ease-out;
+}
+
+.pause-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  max-width: 370px;
+  padding: 28px;
+  border: 1px solid rgba(34, 211, 238, 0.42);
+  border-radius: 26px;
+  background:
+    radial-gradient(ellipse at 50% 0%, rgba(34, 211, 238, 0.12), transparent 58%),
+    linear-gradient(155deg, rgba(17, 35, 52, 0.98), rgba(11, 18, 34, 0.98));
+  box-shadow:
+    0 30px 70px -18px rgba(0, 0, 0, 0.9),
+    0 0 48px rgba(34, 211, 238, 0.18);
+  text-align: center;
+  animation: resultCardEnter 0.34s cubic-bezier(0.2, 0.85, 0.25, 1.1);
+}
+
+.pause-emblem {
+  width: 58px;
+  height: 58px;
+  display: grid;
+  place-items: center;
+  border: 1px solid rgba(34, 211, 238, 0.48);
+  border-radius: 19px;
+  color: #a5f3fc;
+  background: rgba(8, 145, 178, 0.2);
+  box-shadow: 0 0 28px rgba(34, 211, 238, 0.18);
+  font-size: 1.7rem;
+  font-weight: 800;
+}
+
+.pause-kicker {
+  color: #67e8f9;
+  font-size: 0.7rem;
+  font-weight: 750;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.pause-title {
+  color: #f0f9ff;
+  font-size: 1.8rem;
+  font-weight: 800;
+  letter-spacing: -0.035em;
+}
+
+.pause-message {
+  color: var(--text-secondary);
+  font-size: 0.87rem;
+  line-height: 1.45;
+}
+
+.pause-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  width: 100%;
+  margin-top: 6px;
+}
+
+.pause-actions #btn-resume {
+  grid-column: 1 / -1;
+  min-height: 46px;
+}
+
 /* Status Pill Warning Variant */
 .board-status-pill.is-danger {
   color: #fecdd3;
@@ -1431,32 +1532,68 @@ body {
 
 /* Game Over Overlay */
 .gameover-overlay {
-  position: absolute;
+  position: fixed;
   inset: 0;
   padding: 16px;
   display: flex;
   align-items: center;
   justify-content: center;
-  background: rgba(24, 6, 14, 0.64);
-  backdrop-filter: blur(5px);
-  z-index: 8;
+  overflow-y: auto;
+  background:
+    radial-gradient(ellipse at 50% 12%, rgba(244, 63, 94, 0.2), transparent 58%),
+    rgba(10, 8, 18, 0.78);
+  backdrop-filter: blur(9px);
+  z-index: 100;
+  animation: overlayFadeIn 0.3s ease-out;
 }
 
 .gameover-card {
+  position: relative;
+  overflow: hidden;
   width: 100%;
-  max-width: 360px;
-  padding: 22px 22px 20px;
-  border-radius: 22px;
-  background: linear-gradient(165deg, rgba(35, 16, 28, 0.96), rgba(15, 11, 22, 0.97));
-  border: 1px solid rgba(251, 113, 133, 0.52);
+  max-width: 390px;
+  max-height: 100%;
+  overflow-y: auto;
+  padding: 24px 24px 22px;
+  border-radius: 26px;
+  background: linear-gradient(155deg, rgba(43, 21, 39, 0.98), rgba(15, 20, 36, 0.98) 72%);
+  border: 1px solid rgba(251, 113, 133, 0.48);
   box-shadow:
-    0 24px 54px -12px rgba(0, 0, 0, 0.85),
-    0 0 36px rgba(244, 63, 94, 0.25);
+    0 30px 70px -18px rgba(0, 0, 0, 0.9),
+    0 0 52px rgba(244, 63, 94, 0.2);
   text-align: center;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 12px;
+  gap: 11px;
+  animation: resultCardEnter 0.48s cubic-bezier(0.2, 0.85, 0.25, 1.15);
+}
+
+.gameover-card::before,
+.victory-card::before {
+  position: absolute;
+  top: 0;
+  left: 12%;
+  width: 76%;
+  height: 1px;
+  content: "";
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.82), transparent);
+  opacity: 0.6;
+}
+
+.gameover-emblem {
+  width: 56px;
+  height: 56px;
+  display: grid;
+  place-items: center;
+  border-radius: 18px;
+  color: #fecdd3;
+  font-size: 1.65rem;
+  font-weight: 800;
+  background: linear-gradient(145deg, rgba(244, 63, 94, 0.25), rgba(124, 45, 93, 0.26));
+  border: 1px solid rgba(251, 113, 133, 0.48);
+  box-shadow: 0 0 30px rgba(244, 63, 94, 0.2);
+  animation: emblemCelebrate 2.2s ease-in-out infinite;
 }
 
 .gameover-badge {
@@ -1471,8 +1608,16 @@ body {
   border: 1px solid rgba(251, 113, 133, 0.5);
 }
 
+.gameover-level,
+.victory-level {
+  color: #cbd5e1;
+  font-size: 0.76rem;
+  font-weight: 650;
+  letter-spacing: 0.045em;
+}
+
 .gameover-title {
-  font-size: 1.65rem;
+  font-size: clamp(1.65rem, 5vw, 2rem);
   font-weight: 800;
   letter-spacing: -0.025em;
   color: #fff1f2;
@@ -1493,10 +1638,10 @@ body {
 }
 
 .gameover-stats div {
-  padding: 8px 10px;
-  border-radius: 12px;
-  background: rgba(15, 23, 42, 0.65);
-  border: 1px solid rgba(148, 163, 184, 0.16);
+  padding: 12px 10px;
+  border-radius: 14px;
+  background: linear-gradient(145deg, rgba(15, 23, 42, 0.82), rgba(30, 25, 44, 0.7));
+  border: 1px solid rgba(148, 163, 184, 0.2);
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -1510,9 +1655,9 @@ body {
 }
 
 .gameover-stats strong {
-  font-size: 1rem;
-  font-weight: 700;
-  color: var(--text-primary);
+  font-size: 1.2rem;
+  font-weight: 800;
+  color: #fff1f2;
 }
 
 .gameover-actions {
@@ -1674,41 +1819,59 @@ body {
 
 /* Victory & Final Completion Overlay */
 .victory-overlay {
-  position: absolute;
+  position: fixed;
   inset: 0;
   padding: 16px;
   display: flex;
   align-items: center;
   justify-content: center;
-  background: rgba(5, 18, 20, 0.56);
-  backdrop-filter: blur(5px);
-  z-index: 9;
-  animation: overlayFadeIn 0.28s ease-out;
+  overflow-y: auto;
+  background:
+    radial-gradient(ellipse at 50% 10%, rgba(16, 185, 129, 0.2), transparent 58%),
+    rgba(5, 13, 23, 0.78);
+  backdrop-filter: blur(9px);
+  z-index: 100;
+  animation: overlayFadeIn 0.32s ease-out;
 }
 
 .victory-card {
+  position: relative;
+  overflow: hidden;
   width: 100%;
-  max-width: 390px;
-  padding: 24px 22px 22px;
-  border-radius: 24px;
-  background: linear-gradient(165deg, rgba(16, 36, 42, 0.96), rgba(11, 18, 34, 0.97));
-  border: 1px solid rgba(52, 211, 153, 0.55);
+  max-width: 420px;
+  max-height: 100%;
+  overflow-y: auto;
+  padding: 26px 26px 24px;
+  border-radius: 28px;
+  background: linear-gradient(155deg, rgba(14, 45, 51, 0.98), rgba(11, 18, 34, 0.98) 72%);
+  border: 1px solid rgba(52, 211, 153, 0.48);
   box-shadow:
-    0 26px 58px -12px rgba(0, 0, 0, 0.85),
-    0 0 42px rgba(16, 185, 129, 0.26);
+    0 30px 70px -18px rgba(0, 0, 0, 0.9),
+    0 0 54px rgba(16, 185, 129, 0.22);
   text-align: center;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 11px;
-  animation: victoryPopIn 0.36s cubic-bezier(0.22, 1, 0.36, 1);
+  animation: resultCardEnter 0.52s cubic-bezier(0.2, 0.85, 0.25, 1.15);
 }
 
 .victory-card.is-final {
-  border-color: rgba(251, 191, 36, 0.72);
+  border-color: rgba(251, 191, 36, 0.78);
+  background:
+    radial-gradient(ellipse at 50% 0%, rgba(251, 191, 36, 0.16), transparent 56%),
+    linear-gradient(155deg, rgba(43, 37, 32, 0.98), rgba(17, 22, 39, 0.98) 72%);
   box-shadow:
-    0 26px 58px -12px rgba(0, 0, 0, 0.85),
-    0 0 48px rgba(251, 191, 36, 0.3);
+    0 30px 70px -18px rgba(0, 0, 0, 0.9),
+    0 0 58px rgba(251, 191, 36, 0.27);
+}
+
+.victory-card.is-final .victory-emblem {
+  width: 68px;
+  height: 68px;
+  border-radius: 22px;
+  font-size: 2rem;
+  animation-duration: 1.35s;
 }
 
 .victory-emblem {
@@ -1745,7 +1908,7 @@ body {
 }
 
 .victory-title {
-  font-size: 1.7rem;
+  font-size: clamp(1.8rem, 5vw, 2.15rem);
   font-weight: 800;
   letter-spacing: -0.025em;
   background: linear-gradient(135deg, #ffffff 10%, #a7f3d0 58%, #fde68a 100%);
@@ -1769,10 +1932,10 @@ body {
 }
 
 .victory-stats div {
-  padding: 8px 10px;
-  border-radius: 12px;
-  background: rgba(15, 23, 42, 0.68);
-  border: 1px solid rgba(148, 163, 184, 0.18);
+  padding: 12px 10px;
+  border-radius: 14px;
+  background: linear-gradient(145deg, rgba(15, 23, 42, 0.82), rgba(22, 39, 48, 0.7));
+  border: 1px solid rgba(148, 163, 184, 0.2);
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -1786,17 +1949,101 @@ body {
 }
 
 .victory-stats strong {
-  font-size: 1.05rem;
-  font-weight: 700;
+  font-size: 1.25rem;
+  font-weight: 800;
   color: var(--text-primary);
 }
 
 .victory-actions {
   width: 100%;
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  display: flex;
+  flex-wrap: wrap;
   gap: 10px;
   margin-top: 4px;
+}
+
+.victory-actions .btn {
+  flex: 1 1 140px;
+  min-height: 44px;
+}
+
+@media (max-height: 520px) {
+  .gameover-overlay,
+  .victory-overlay,
+  .pause-overlay {
+    padding: 10px;
+  }
+
+  .gameover-card,
+  .victory-card {
+    padding: 12px 18px;
+    gap: 6px;
+  }
+
+  .gameover-emblem,
+  .victory-emblem {
+    width: 42px;
+    height: 42px;
+    border-radius: 14px;
+  }
+
+  .victory-card.is-final .victory-emblem {
+    width: 48px;
+    height: 48px;
+    border-radius: 16px;
+  }
+
+  .gameover-title,
+  .victory-title {
+    font-size: 1.55rem;
+  }
+
+  .gameover-message,
+  .victory-message {
+    font-size: 0.78rem;
+    line-height: 1.32;
+  }
+
+  .gameover-stats div,
+  .victory-stats div {
+    padding: 7px 8px;
+  }
+
+  .gameover-stats strong,
+  .victory-stats strong {
+    font-size: 1rem;
+  }
+
+  .gameover-actions,
+  .victory-actions {
+    gap: 7px;
+    margin-top: 1px;
+  }
+
+  .victory-actions .btn {
+    min-height: 38px;
+    padding: 8px 12px;
+  }
+
+  .pause-card {
+    gap: 7px;
+    padding: 14px 18px;
+  }
+
+  .pause-emblem {
+    width: 42px;
+    height: 42px;
+    border-radius: 14px;
+  }
+
+  .pause-title {
+    font-size: 1.55rem;
+  }
+
+  .pause-actions {
+    gap: 7px;
+    margin-top: 1px;
+  }
 }
 
 @keyframes overlayFadeIn {
@@ -1808,14 +2055,27 @@ body {
   }
 }
 
-@keyframes victoryPopIn {
+@keyframes resultCardEnter {
   0% {
     opacity: 0;
-    transform: scale(0.9) translateY(10px);
+    transform: scale(0.92) translateY(18px);
   }
   100% {
     opacity: 1;
     transform: scale(1) translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gameover-overlay,
+  .victory-overlay,
+  .gameover-card,
+  .victory-card,
+  .gameover-emblem,
+  .victory-emblem,
+  .pause-overlay,
+  .pause-card {
+    animation: none;
   }
 }
 

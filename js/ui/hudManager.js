@@ -31,6 +31,8 @@
      *   onStartGame: () => void,
      *   onReturnToMenu: () => void,
      *   onShowLevelSelect?: () => void,
+     *   onPause?: () => void,
+     *   onResume?: () => void,
      *   onRestartLevel?: () => void,
      *   onContinueNextLevel?: () => void,
      *   onResetProgress?: () => void
@@ -43,6 +45,8 @@
       this.onStartGame = options.onStartGame;
       this.onReturnToMenu = options.onReturnToMenu;
       this.onShowLevelSelect = options.onShowLevelSelect;
+      this.onPause = options.onPause;
+      this.onResume = options.onResume;
       this.onRestartLevel = options.onRestartLevel;
       this.onContinueNextLevel = options.onContinueNextLevel;
       this.onResetProgress = options.onResetProgress;
@@ -63,6 +67,11 @@
         btnHowToPlayPlay: document.getElementById("btn-howto-play"),
         btnBackMenu: document.getElementById("btn-back-menu"),
         btnRestartLevel: document.getElementById("btn-restart-level"),
+        btnPause: document.getElementById("btn-pause"),
+        pauseOverlay: document.getElementById("pause-overlay"),
+        btnResume: document.getElementById("btn-resume"),
+        btnPauseRestart: document.getElementById("btn-pause-restart"),
+        btnPauseMenu: document.getElementById("btn-pause-menu"),
         btnResetProgress: document.getElementById("btn-reset-progress"),
         menuPlaySub: document.getElementById("menu-play-sub"),
         menuLevelsSub: document.getElementById("menu-levels-sub"),
@@ -93,6 +102,7 @@
         tutorialText: document.getElementById("tutorial-text"),
         gameOverOverlay: document.getElementById("gameover-overlay"),
         gameOverBadge: document.getElementById("gameover-badge"),
+        gameOverLevel: document.getElementById("gameover-level"),
         gameOverTitle: document.getElementById("gameover-title"),
         gameOverMessage: document.getElementById("gameover-message"),
         gameOverScore: document.getElementById("gameover-score"),
@@ -102,12 +112,14 @@
         victoryOverlay: document.getElementById("victory-overlay"),
         victoryCard: document.getElementById("victory-card"),
         victoryBadge: document.getElementById("victory-badge"),
+        victoryLevel: document.getElementById("victory-level"),
         victoryTitle: document.getElementById("victory-title"),
         victoryMessage: document.getElementById("victory-message"),
         victoryScore: document.getElementById("victory-score"),
         victoryMoves: document.getElementById("victory-moves"),
         btnVictoryContinue: document.getElementById("btn-victory-continue"),
         btnVictoryReplay: document.getElementById("btn-victory-replay"),
+        btnVictoryLevels: document.getElementById("btn-victory-levels"),
         btnVictoryMenu: document.getElementById("btn-victory-menu"),
         levelList: document.getElementById("level-list"),
         specGrid: document.getElementById("spec-grid"),
@@ -493,6 +505,44 @@
         });
       }
 
+      if (this.elements.btnPause) {
+        this.elements.btnPause.addEventListener("click", () => {
+          if (typeof this.onPause === "function") {
+            this.onPause();
+          }
+        });
+      }
+
+      if (this.elements.btnResume) {
+        this.elements.btnResume.addEventListener("click", () => {
+          if (typeof this.onResume === "function") {
+            this.onResume();
+          }
+        });
+      }
+
+      if (this.elements.btnPauseRestart) {
+        this.elements.btnPauseRestart.addEventListener("click", () => {
+          if (typeof this.onRestartLevel === "function") {
+            this.onRestartLevel();
+          }
+          if (this.elements.btnPause) {
+            this.elements.btnPause.focus();
+          }
+        });
+      }
+
+      if (this.elements.btnPauseMenu) {
+        this.elements.btnPauseMenu.addEventListener("click", () => {
+          if (typeof this.onReturnToMenu === "function") {
+            this.onReturnToMenu();
+          }
+          if (this.elements.btnPlay) {
+            this.elements.btnPlay.focus();
+          }
+        });
+      }
+
       if (this.elements.btnRetryLevel) {
         this.elements.btnRetryLevel.addEventListener("click", () => {
           if (typeof this.onRestartLevel === "function") {
@@ -523,6 +573,16 @@
         this.elements.btnVictoryReplay.addEventListener("click", () => {
           if (typeof this.onRestartLevel === "function") {
             this.onRestartLevel();
+          }
+        });
+      }
+
+      if (this.elements.btnVictoryLevels) {
+        this.elements.btnVictoryLevels.addEventListener("click", () => {
+          if (typeof this.onShowLevelSelect === "function") {
+            this.onShowLevelSelect();
+          } else {
+            this.showLevelSelectScreen();
           }
         });
       }
@@ -643,6 +703,7 @@
      * Hides Game Over and Victory overlays and clears status pill mood classes.
      */
     hideOutcomeOverlays() {
+      this.hidePauseOverlay();
       if (this.elements.gameOverOverlay) {
         this.elements.gameOverOverlay.classList.add("is-hidden");
         this.elements.gameOverOverlay.setAttribute("aria-hidden", "true");
@@ -653,6 +714,30 @@
       }
       if (this.elements.boardStatusPill) {
         this.elements.boardStatusPill.classList.remove("is-danger", "is-victory");
+      }
+    }
+
+    /**
+     * Shows the pause menu and moves keyboard focus to Resume.
+     */
+    showPauseOverlay() {
+      if (!this.elements.pauseOverlay) return;
+      this.elements.pauseOverlay.classList.remove("is-hidden");
+      this.elements.pauseOverlay.setAttribute("aria-hidden", "false");
+      if (this.elements.btnResume) {
+        this.elements.btnResume.focus();
+      }
+    }
+
+    /**
+     * Hides the pause menu.
+     */
+    hidePauseOverlay(restoreFocus = false) {
+      if (!this.elements.pauseOverlay) return;
+      this.elements.pauseOverlay.classList.add("is-hidden");
+      this.elements.pauseOverlay.setAttribute("aria-hidden", "true");
+      if (restoreFocus && this.elements.btnPause) {
+        this.elements.btnPause.focus();
       }
     }
 
@@ -673,6 +758,9 @@
       }
       if (this.elements.gameOverTitle) {
         this.elements.gameOverTitle.textContent = isTimeout ? "Time's Up!" : "Game Over";
+      }
+      if (this.elements.gameOverLevel) {
+        this.elements.gameOverLevel.textContent = `Level ${level.id} • ${level.name}`;
       }
       if (this.elements.gameOverScore) {
         this.elements.gameOverScore.textContent = String(stats.score);
@@ -713,21 +801,33 @@
       if (this.elements.victoryMoves) {
         this.elements.victoryMoves.textContent = String(stats.moves);
       }
+      if (this.elements.victoryLevel) {
+        this.elements.victoryLevel.textContent = `Level ${level.id} • ${level.name}`;
+      }
 
       if (this.elements.victoryCard) {
         this.elements.victoryCard.classList.toggle("is-final", isFinalLevel);
       }
+      if (this.elements.btnVictoryLevels) {
+        this.elements.btnVictoryLevels.classList.remove("is-hidden");
+      }
+      const victoryEmblem = this.elements.victoryCard
+        ? this.elements.victoryCard.querySelector(".victory-emblem")
+        : null;
+      if (victoryEmblem) {
+        victoryEmblem.textContent = isFinalLevel ? "🏆" : "★";
+      }
 
       if (isFinalLevel) {
         if (this.elements.victoryBadge) {
-          this.elements.victoryBadge.textContent = `All ${this.levels.length} Levels Complete`;
+          this.elements.victoryBadge.textContent = "Grandmaster • Level 5 Complete";
         }
         if (this.elements.victoryTitle) {
-          this.elements.victoryTitle.textContent = "Final Victory!";
+          this.elements.victoryTitle.textContent = "Congratulations!";
         }
         if (this.elements.victoryMessage) {
           this.elements.victoryMessage.textContent =
-            "Congratulations! You completed Level 5 (Grandmaster) and mastered every puzzle in Tile Memory.";
+            "You conquered every challenge and mastered Tile Memory. You are a true Tile Memory champion!";
         }
         if (this.elements.btnVictoryContinue) {
           this.elements.btnVictoryContinue.classList.add("is-hidden");
@@ -740,6 +840,7 @@
         if (this.elements.victoryBadge) {
           this.elements.victoryBadge.textContent = `Level ${level.id} Complete`;
         }
+
         if (this.elements.victoryTitle) {
           this.elements.victoryTitle.textContent = "Victory!";
         }

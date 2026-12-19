@@ -198,7 +198,7 @@
       </section>
 
       <footer class="howto-footer">
-        <p><span aria-hidden="true">💡</span> Start with Level 1 to practice at your own pace.</p>
+        <p><span aria-hidden="true">💡</span> Start with Level 1 to practice at your own pace. Pause any time and resume right where you left off.</p>
         <div class="howto-actions">
           <button type="button" class="btn btn-secondary" id="btn-howto-back-bottom">Back to Menu</button>
           <button type="button" class="btn btn-success howto-play-button" id="btn-howto-play">
@@ -254,6 +254,10 @@
         <button type="button" class="btn btn-back" id="btn-restart-level" title="Generate New Board &amp; Preview">
           <span aria-hidden="true">↻</span>
           <span>Restart</span>
+        </button>
+        <button type="button" class="btn btn-pause" id="btn-pause" title="Pause the game">
+          <span aria-hidden="true">Ⅱ</span>
+          <span>Pause</span>
         </button>
         <div class="brand">
           <div class="brand-icon" aria-hidden="true">
@@ -348,17 +352,40 @@
             </div>
           </div>
 
+          <!-- Pause Menu -->
+          <div class="pause-overlay is-hidden" id="pause-overlay" role="dialog" aria-modal="true" aria-labelledby="pause-title" aria-hidden="true">
+            <section class="pause-card">
+              <div class="pause-emblem" aria-hidden="true">Ⅱ</div>
+              <span class="pause-kicker">Take a breather</span>
+              <h3 class="pause-title" id="pause-title">Game Paused</h3>
+              <p class="pause-message">Your progress is right where you left it.</p>
+              <div class="pause-actions">
+                <button type="button" class="btn btn-success" id="btn-resume">
+                  Resume
+                </button>
+                <button type="button" class="btn btn-secondary" id="btn-pause-restart">
+                  Restart
+                </button>
+                <button type="button" class="btn btn-secondary" id="btn-pause-menu">
+                  Main Menu
+                </button>
+              </div>
+            </section>
+          </div>
+
           <!-- Game Over Overlay (Trap Triggered / Time Expired) -->
           <div class="gameover-overlay is-hidden" id="gameover-overlay" role="alertdialog" aria-modal="true" aria-labelledby="gameover-title" aria-hidden="true">
             <div class="gameover-card">
+              <div class="gameover-emblem" aria-hidden="true">!</div>
               <span class="gameover-badge" id="gameover-badge">Danger • Trap Triggered</span>
+              <span class="gameover-level" id="gameover-level">Level 1 • Tutorial</span>
               <h3 class="gameover-title" id="gameover-title">Game Over</h3>
               <p class="gameover-message" id="gameover-message">
                 You stepped on a hidden trap. Watch the route carefully and try again!
               </p>
               <div class="gameover-stats">
                 <div>
-                  <span>Score</span>
+                  <span>Final Score</span>
                   <strong id="gameover-score">0</strong>
                 </div>
                 <div>
@@ -382,13 +409,14 @@
             <div class="victory-card" id="victory-card">
               <div class="victory-emblem" aria-hidden="true">★</div>
               <span class="victory-badge" id="victory-badge">Level 1 Complete</span>
+              <span class="victory-level" id="victory-level">Level 1 • Tutorial</span>
               <h3 class="victory-title" id="victory-title">Victory!</h3>
               <p class="victory-message" id="victory-message">
                 You safely navigated the path and reached the destination!
               </p>
               <div class="victory-stats">
                 <div>
-                  <span>Score</span>
+                  <span>Final Score</span>
                   <strong id="victory-score">0</strong>
                 </div>
                 <div>
@@ -401,7 +429,10 @@
                   Continue
                 </button>
                 <button type="button" class="btn btn-secondary" id="btn-victory-replay">
-                  Replay
+                  Retry Level
+                </button>
+                <button type="button" class="btn btn-secondary" id="btn-victory-levels">
+                  Level Selection
                 </button>
                 <button type="button" class="btn btn-secondary is-hidden" id="btn-victory-menu">
                   Main Menu

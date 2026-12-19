@@ -26,6 +26,7 @@
 
       this.isTimed = false;
       this.isRunning = false;
+      this.isPaused = false;
       this.totalMs = 0;
       this.remainingMs = 0;
       this._endTimeMs = 0;
@@ -79,6 +80,51 @@
         this._intervalId = null;
       }
       this.isRunning = false;
+      this.isPaused = false;
+    }
+
+    /**
+     * Freezes the countdown while preserving its exact remaining time.
+     * @returns {boolean}
+     */
+    pause() {
+      if (!this.isRunning || !this.isTimed) {
+        return false;
+      }
+
+      this.remainingMs = Math.max(0, this._endTimeMs - performance.now());
+      if (this.remainingMs <= 0) {
+        this._update();
+        return false;
+      }
+
+      if (this._intervalId !== null) {
+        global.clearInterval(this._intervalId);
+        this._intervalId = null;
+      }
+      this.isRunning = false;
+      this.isPaused = true;
+      this._lastDisplayedSec = Math.ceil(this.remainingMs / 1000);
+      this._emitTick();
+      return true;
+    }
+
+    /**
+     * Resumes a paused countdown without resetting its remaining time.
+     * @returns {boolean}
+     */
+    resume() {
+      if (!this.isPaused || !this.isTimed || this.remainingMs <= 0) {
+        return false;
+      }
+
+      this.isPaused = false;
+      this.isRunning = true;
+      this._endTimeMs = performance.now() + this.remainingMs;
+      this._intervalId = global.setInterval(() => {
+        this._update();
+      }, 100);
+      return true;
     }
 
     /**

@@ -32,6 +32,9 @@
       this.playerCharacter.placeAt(this.boardGrid.start.row, this.boardGrid.start.col);
 
       this.currentScreen = "menu";
+      this.isPaused = false;
+      this._pausedAtMs = null;
+      this._pausedDurationMs = 0;
       this.hoveredTileId = null;
       this._animRafId = null;
       this._outcomeTimerId = null;
@@ -118,6 +121,8 @@
         onStartGame: () => this.openGameScreen(),
         onReturnToMenu: () => this.openMenuScreen(),
         onShowLevelSelect: () => this.openLevelSelectScreen(),
+        onPause: () => this.pauseGame(),
+        onResume: () => this.resumeGame(),
         onRestartLevel: () => this.restartLevel(),
         onContinueNextLevel: () => this.continueToNextLevel(),
         onResetProgress: () => this.resetProgression(),
@@ -182,7 +187,7 @@
         // Prevent arrow keys from scrolling the page while on the Game Screen.
         event.preventDefault();
 
-        if (event.repeat) {
+        if (this.isPaused || event.repeat) {
           return;
         }
 
@@ -210,7 +215,12 @@
      * @param {HTMLCanvasElement} canvas
      */
     _handleCanvasClick(event, canvas) {
-      if (this.currentScreen !== "game" || !this.renderer || !this.previewController) {
+      if (
+        this.currentScreen !== "game" ||
+        this.isPaused ||
+        !this.renderer ||
+        !this.previewController
+      ) {
         return;
       }
 
@@ -226,6 +236,7 @@
      */
     _handleArrowMove(delta, canvas) {
       if (
+        this.isPaused ||
         !this.previewController ||
         this.previewController.phase !== TileMemory.GAME_PHASES.ACTIVE ||
         !this.tileInteraction.currentPos
@@ -247,6 +258,7 @@
      */
     _attemptMoveToTile(tile, canvas) {
       const nowMs = performance.now();
+      const gameTimeMs = this._getGameTime(nowMs);
       const isTileBlocked = Boolean(
         tile && this.blockerSystem && this.blockerSystem.isTileBlocked(tile.row, tile.col)
       );
@@ -285,15 +297,15 @@
       }
 
       if (result.outcome === "safe") {
-        this.playerCharacter.moveTo(result.tile.row, result.tile.col, nowMs);
+        this.playerCharacter.moveTo(result.tile.row, result.tile.col, gameTimeMs);
         this._syncTutorialHint(this.previewController.phase, result);
       } else if (result.outcome === "trap") {
         this._syncTutorialHint(this.previewController.phase, result);
         this._handleTrapTriggered();
       } else if (result.outcome === "goal") {
-        this.playerCharacter.moveTo(result.tile.row, result.tile.col, nowMs);
+        this.playerCharacter.moveTo(result.tile.row, result.tile.col, gameTimeMs);
         this._syncTutorialHint(this.previewController.phase, result);
-        this._handleDestinationReached(nowMs);
+        this._handleDestinationReached(gameTimeMs);
       }
 
       this._updateHoverCursor(canvas, tile);
@@ -426,7 +438,12 @@
      * @param {HTMLCanvasElement} canvas
      */
     _handleCanvasHover(event, canvas) {
-      if (this.currentScreen !== "game" || !this.renderer || !this.previewController) {
+      if (
+        this.currentScreen !== "game" ||
+        this.isPaused ||
+        !this.renderer ||
+        !this.previewController
+      ) {
         return;
       }
 
@@ -487,12 +504,12 @@
         return;
       }
       const tick = () => {
-        if (this.currentScreen !== "game") {
+        if (this.currentScreen !== "game" || this.isPaused) {
           this._animRafId = null;
           return;
         }
         const nowMs = performance.now();
-        this.playerCharacter.update(nowMs);
+        this.playerCharacter.update(this._getGameTime(nowMs));
         if (this.blockerSystem) {
           this.blockerSystem.update(nowMs, this.tileInteraction.currentPos);
         }
@@ -513,10 +530,123 @@
     }
 
     /**
+     * Returns game animation time with paused intervals removed.
+     * @param {number} [nowMs]
+     * @returns {number}
+     */
+    _getGameTime(nowMs = performance.now()) {
+      const currentPauseMs =
+        this._pausedAtMs === null ? 0 : nowMs - this._pausedAtMs;
+      return nowMs - this._pausedDurationMs - currentPauseMs;
+    }
+
+    /**
+     * Pauses gameplay systems without resetting the current level attempt.
+     * @returns {boolean}
+     */
+    pauseGame() {
+      const status = this.tileInteraction.status;
+      if (
+        this.currentScreen !== "game" ||
+        this.isPaused ||
+        (status !== TileMemory.ATTEMPT_STATUS.IDLE &&
+          status !== TileMemory.ATTEMPT_STATUS.PLAYING)
+      ) {
+        return false;
+      }
+
+      if (this.levelTimer) {
+        this.levelTimer.pause();
+      }
+      const nextStatus = this.tileInteraction.status;
+      if (
+        nextStatus !== TileMemory.ATTEMPT_STATUS.IDLE &&
+        nextStatus !== TileMemory.ATTEMPT_STATUS.PLAYING
+      ) {
+        return false;
+      }
+
+      const nowMs = performance.now();
+      const gameTimeMs = this._getGameTime(nowMs);
+      if (this.previewController) {
+        this.previewController.pause();
+      }
+      this.playerCharacter.update(gameTimeMs);
+      if (this.blockerSystem) {
+        this.blockerSystem.pause(nowMs, this.tileInteraction.currentPos);
+      }
+      this.render(nowMs);
+
+      this._pausedAtMs = nowMs;
+      this.isPaused = true;
+      this._stopRenderLoop();
+      this.hudManager.showPauseOverlay();
+      return true;
+    }
+
+    /**
+     * Resumes paused gameplay at the exact preview, timer, and animation state.
+     * @returns {boolean}
+     */
+    resumeGame() {
+      if (this.currentScreen !== "game" || !this.isPaused) {
+        return false;
+      }
+
+      const nowMs = performance.now();
+      if (this._pausedAtMs !== null) {
+        this._pausedDurationMs += nowMs - this._pausedAtMs;
+        this._pausedAtMs = null;
+      }
+      this.isPaused = false;
+      this.hudManager.hidePauseOverlay(true);
+
+      if (this.previewController.phase === TileMemory.GAME_PHASES.IDLE) {
+        if (this.canvasManager) {
+          this.canvasManager.resize();
+        }
+        this.blockerSystem.start(nowMs);
+        this.previewController.start(this.boardGrid);
+      } else {
+        this.previewController.resume();
+        this.levelTimer.resume();
+        this.blockerSystem.resume(nowMs);
+      }
+
+      this._startRenderLoop();
+      this.render(nowMs);
+      return true;
+    }
+
+    /**
+     * Clears pause state when restarting or leaving gameplay.
+     */
+    _clearPauseState() {
+      if (this._pausedAtMs !== null) {
+        this._pausedDurationMs += performance.now() - this._pausedAtMs;
+        this._pausedAtMs = null;
+      }
+      this.isPaused = false;
+      if (this.hudManager) {
+        this.hudManager.hidePauseOverlay();
+      }
+    }
+
+    /**
+     * Starts the blocker patrol, memory preview, and game animation loop.
+     */
+    _startLevelFlow() {
+      this.blockerSystem.start(performance.now());
+      this.previewController.start(this.boardGrid);
+      this._startRenderLoop();
+    }
+
+    /**
      * Transitions from the Main Menu to the Game Screen, places character at start,
      * sizes the canvas, and starts the memory preview + 3, 2, 1 countdown.
      */
     openGameScreen() {
+      this._clearPauseState();
       this._clearOutcomeTimer();
       this._celebrationStartMs = null;
       this.currentScreen = "game";
@@ -535,15 +665,17 @@
       // Re-measure canvas once the Game Screen container becomes visible,
       // then start the preview and character animation loop.
       global.requestAnimationFrame(() => {
-        if (this.currentScreen !== "game") {
+        if (this.currentScreen !== "game" || this.isPaused) {
           return;
         }
         if (this.canvasManager) {
           this.canvasManager.resize();
         }
-        this.blockerSystem.start();
-        this.previewController.start(this.boardGrid);
-        this._startRenderLoop();
+        if (this.previewController.phase === TileMemory.GAME_PHASES.IDLE) {
+          this._startLevelFlow();
+        } else {
+          this._startRenderLoop();
+        }
       });
     }
 
@@ -551,6 +683,7 @@
      * Returns from the Game Screen back to the Main Menu and stops pending timers.
      */
     openMenuScreen() {
+      this._clearPauseState();
       this._clearOutcomeTimer();
       this._celebrationStartMs = null;
       this.currentScreen = "menu";
@@ -575,6 +708,7 @@
      * Opens Level Selection and pauses any active gameplay systems.
      */
     openLevelSelectScreen() {
+      this._clearPauseState();
       this._clearOutcomeTimer();
       this._celebrationStartMs = null;
       this.currentScreen = "levels";
@@ -606,6 +740,7 @@
         return false;
       }
 
+      this._clearPauseState();
       this._clearOutcomeTimer();
       this._celebrationStartMs = null;
       if (this.previewController) {
@@ -628,7 +763,7 @@
       }
 
       if (this.currentScreen === "game") {
-        this.blockerSystem.start();
+        this.blockerSystem.start(performance.now());
         this.previewController.start(this.boardGrid);
       }
       return true;
@@ -656,6 +791,7 @@
      * and runs its preview + countdown.
      */
     restartLevel() {
+      this._clearPauseState();
       this._clearOutcomeTimer();
       this._celebrationStartMs = null;
       if (this.previewController) {
@@ -677,7 +813,7 @@
       }
 
       if (this.currentScreen === "game") {
-        this.blockerSystem.start();
+        this.blockerSystem.start(performance.now());
         this.previewController.start(this.boardGrid);
       }
     }
@@ -833,6 +969,7 @@
      */
     render(timeMs = performance.now()) {
       if (!this.renderer || !this.canvasManager || !this.boardGrid) return;
+      const gameTimeMs = this._getGameTime(timeMs);
       const isPreview =
         this.previewController &&
         this.previewController.phase === TileMemory.GAME_PHASES.PREVIEW;
@@ -841,7 +978,9 @@
         this.previewController.phase === TileMemory.GAME_PHASES.ACTIVE;
 
       const celebrationElapsedMs =
-        this._celebrationStartMs !== null ? Math.max(0, timeMs - this._celebrationStartMs) : null;
+        this._celebrationStartMs !== null
+          ? Math.max(0, gameTimeMs - this._celebrationStartMs)
+          : null;
 
       this.renderer.render(
         {
@@ -865,7 +1004,7 @@
           currentPos: isActive ? this.tileInteraction.currentPos : null,
           playerCharacter: this.playerCharacter,
           blockers: this.blockerSystem ? this.blockerSystem.getBlockers() : null,
-          timeMs,
+          timeMs: gameTimeMs,
           celebrationElapsedMs,
         }
       );

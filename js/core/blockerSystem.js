@@ -46,6 +46,7 @@
       this.blockers = [];
       this.active = false;
       this._startTimeMs = 0;
+      this._pausedAtMs = null;
     }
 
     /**
@@ -56,6 +57,7 @@
     generateForBoard(boardGrid) {
       this.blockers = [];
       this.active = false;
+      this._pausedAtMs = null;
 
       if (!boardGrid || !boardGrid.level) {
         return;
@@ -234,6 +236,7 @@
       this._syncInitialPositions();
       this._startTimeMs = nowMs;
       this.active = this.blockers.length > 0;
+      this._pausedAtMs = null;
     }
 
     /**
@@ -241,6 +244,38 @@
      */
     stop() {
       this.active = false;
+      this._pausedAtMs = null;
+    }
+
+    /**
+     * Freezes blocker positions and remembers the pause time.
+     * @param {number} [nowMs]
+     * @param {{ row: number, col: number }|null} [playerPos]
+     * @returns {boolean}
+     */
+    pause(nowMs = performance.now(), playerPos = null) {
+      if (!this.active) {
+        return false;
+      }
+      this.update(nowMs, playerPos);
+      this.active = false;
+      this._pausedAtMs = nowMs;
+      return true;
+    }
+
+    /**
+     * Resumes blocker patrols without advancing their paused animation time.
+     * @param {number} [nowMs]
+     * @returns {boolean}
+     */
+    resume(nowMs = performance.now()) {
+      if (this._pausedAtMs === null) {
+        return false;
+      }
+      this._startTimeMs += nowMs - this._pausedAtMs;
+      this._pausedAtMs = null;
+      this.active = this.blockers.length > 0;
+      return true;
     }
 
     /**
@@ -249,6 +284,7 @@
     clear() {
       this.blockers = [];
       this.active = false;
+      this._pausedAtMs = null;
     }
 
     /**

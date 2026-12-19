@@ -45,6 +45,10 @@
       this._timeoutIds = new Set();
       this._rafId = null;
       this._previewEndTime = 0;
+      this._countdownEndTime = 0;
+      this._countdownStepIndex = 0;
+      this._pausedRemainingMs = 0;
+      this._isPaused = false;
     }
 
     /**
@@ -57,6 +61,7 @@
       if (!boardGrid) return;
 
       this.boardGrid = boardGrid;
+      this._isPaused = false;
       this.previewTotalMs = Math.max(200, boardGrid.level.previewMs || 2000);
       this.previewRemainingMs = this.previewTotalMs;
       this.countdownValue = null;
@@ -68,14 +73,56 @@
       this._previewEndTime = performance.now() + this.previewTotalMs;
       this._tickPreviewProgress();
 
-      const endPreviewId = global.setTimeout(() => {
-        this._timeoutIds.delete(endPreviewId);
-        this._cancelPreviewProgress();
-        this._hideAllPathIndicators(boardGrid);
-        this._startCountdown(0);
-      }, this.previewTotalMs);
+      this._schedulePreviewEnd(this.previewTotalMs);
+    }
 
-      this._timeoutIds.add(endPreviewId);
+    /**
+     * Pauses the preview or countdown phase without losing its remaining time.
+     * @param {number} [nowMs]
+     * @returns {boolean}
+     */
+    pause(nowMs = performance.now()) {
+      if (
+        this._isPaused ||
+        (this.phase !== GAME_PHASES.PREVIEW && this.phase !== GAME_PHASES.COUNTDOWN)
+      ) {
+        return false;
+      }
+
+      this._isPaused = true;
+      this._pausedRemainingMs =
+        this.phase === GAME_PHASES.PREVIEW
+          ? Math.max(0, this._previewEndTime - nowMs)
+          : Math.max(0, this._countdownEndTime - nowMs);
+      this._clearScheduledTimeouts();
+      this._cancelPreviewProgress();
+      if (this.phase === GAME_PHASES.PREVIEW) {
+        this.previewRemainingMs = this._pausedRemainingMs;
+        this._emitState();
+      }
+      return true;
+    }
+
+    /**
+     * Resumes a paused preview or countdown at its exact remaining time.
+     * @param {number} [nowMs]
+     * @returns {boolean}
+     */
+    resume(nowMs = performance.now()) {
+      if (!this._isPaused) {
+        return false;
+      }
+
+      this._isPaused = false;
+      if (this.phase === GAME_PHASES.PREVIEW) {
+        this._previewEndTime = nowMs + this._pausedRemainingMs;
+        this._tickPreviewProgress();
+        this._schedulePreviewEnd(this._pausedRemainingMs);
+      } else if (this.phase === GAME_PHASES.COUNTDOWN) {
+        this._scheduleCountdownAdvance(this._pausedRemainingMs, nowMs);
+      }
+      this._pausedRemainingMs = 0;
+      return true;
     }
 
     /**
@@ -93,7 +140,41 @@
       this.phase = GAME_PHASES.IDLE;
       this.countdownValue = null;
       this.previewRemainingMs = 0;
+      this._countdownEndTime = 0;
+      this._countdownStepIndex = 0;
+      this._pausedRemainingMs = 0;
+      this._isPaused = false;
       this._emitState();
+    }
+
+    _clearScheduledTimeouts() {
+      this._timeoutIds.forEach((id) => global.clearTimeout(id));
+      this._timeoutIds.clear();
+    }
+
+    _schedulePreviewEnd(delayMs) {
+      const endPreviewId = global.setTimeout(() => {
+        this._timeoutIds.delete(endPreviewId);
+        if (this._isPaused || this.phase !== GAME_PHASES.PREVIEW) {
+          return;
+        }
+        this._cancelPreviewProgress();
+        this._hideAllPathIndicators(this.boardGrid);
+        this._startCountdown(0);
+      }, delayMs);
+      this._timeoutIds.add(endPreviewId);
+    }
+
+    _scheduleCountdownAdvance(delayMs, nowMs = performance.now()) {
+      this._countdownEndTime = nowMs + delayMs;
+      const nextId = global.setTimeout(() => {
+        this._timeoutIds.delete(nextId);
+        if (this._isPaused || this.phase !== GAME_PHASES.COUNTDOWN) {
+          return;
+        }
+        this._startCountdown(this._countdownStepIndex + 1);
+      }, delayMs);
+      this._timeoutIds.add(nextId);
     }
 
     /**
@@ -135,28 +216,25 @@
         this.phase = GAME_PHASES.ACTIVE;
         this.countdownValue = null;
         this.previewRemainingMs = 0;
+        this._countdownEndTime = 0;
         this._emitState();
         return;
       }
 
       this.phase = GAME_PHASES.COUNTDOWN;
+      this._countdownStepIndex = stepIndex;
       this.countdownValue = this.countdownSteps[stepIndex];
       this.previewRemainingMs = 0;
       this._emitState();
 
-      const nextId = global.setTimeout(() => {
-        this._timeoutIds.delete(nextId);
-        this._startCountdown(stepIndex + 1);
-      }, this.countdownStepMs);
-
-      this._timeoutIds.add(nextId);
+      this._scheduleCountdownAdvance(this.countdownStepMs);
     }
 
     /**
      * Emits smooth preview remaining-time updates via animation frames.
      */
     _tickPreviewProgress() {
-      if (this.phase !== GAME_PHASES.PREVIEW) {
+      if (this._isPaused || this.phase !== GAME_PHASES.PREVIEW) {
         return;
       }
 
