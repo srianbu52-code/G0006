@@ -1,0 +1,880 @@
+(function (global) {
+  "use strict";
+
+  const TileMemory = (global.TileMemory = global.TileMemory || {});
+
+  const ARROW_DELTAS = Object.freeze({
+    ArrowUp: Object.freeze({ dr: -1, dc: 0 }),
+    ArrowDown: Object.freeze({ dr: 1, dc: 0 }),
+    ArrowLeft: Object.freeze({ dr: 0, dc: -1 }),
+    ArrowRight: Object.freeze({ dr: 0, dc: 1 }),
+  });
+
+  /**
+   * Application shell controller managing screens, level progression/unlocking,
+   * board generation, memory preview/countdown, movement, trap Game Over,
+   * and destination Victory celebration.
+   */
+  class TileMemoryApp {
+    constructor() {
+      this.progressionManager = new TileMemory.ProgressionManager({
+        totalLevels: TileMemory.LEVELS.length,
+      });
+      this.isTutorialFirstAttempt =
+        this.progressionManager.highestUnlockedLevel === 1 &&
+        !this.progressionManager.isCompleted(1);
+      this.activeLevel = TileMemory.getLevelById(1);
+      this.tileGenerator = new TileMemory.TileGenerator();
+      this.blockerSystem = new TileMemory.BlockerSystem();
+      this.boardGrid = this._createPopulatedBoard(this.activeLevel);
+      this.tileInteraction = new TileMemory.TileInteraction();
+      this.playerCharacter = new TileMemory.PlayerCharacter();
+      this.playerCharacter.placeAt(this.boardGrid.start.row, this.boardGrid.start.col);
+
+      this.currentScreen = "menu";
+      this.hoveredTileId = null;
+      this._animRafId = null;
+      this._outcomeTimerId = null;
+      this._celebrationStartMs = null;
+
+      this.canvasManager = null;
+      this.renderer = null;
+      this.hudManager = null;
+      this.previewController = null;
+      this.levelTimer = null;
+    }
+
+    /**
+     * Current highest unlocked level ID (1..5).
+     * @returns {number}
+     */
+    get highestUnlockedLevel() {
+      return this.progressionManager.highestUnlockedLevel;
+    }
+
+    /**
+     * True once Level 5 has been completed.
+     * @returns {boolean}
+     */
+    get gameCompleted() {
+      return this.progressionManager.gameCompleted;
+    }
+
+    /**
+     * Unlocks up to the requested level ID (clamped to the 5 available levels).
+     * @param {number} levelId
+     */
+    unlockUpTo(levelId) {
+      this.progressionManager.unlockUpTo(levelId);
+      if (this.hudManager) {
+        this.hudManager.updateProgressionState(this.progressionManager);
+      }
+    }
+
+    /**
+     * Resets all level progression back to initial state (only Level 1 unlocked).
+     */
+    resetProgression() {
+      this.progressionManager.resetProgress();
+      this.isTutorialFirstAttempt = true;
+      this.selectLevel(1);
+      if (this.hudManager) {
+        this.hudManager.updateProgressionState(this.progressionManager);
+      }
+    }
+
+    /**
+     * Builds a BoardGrid for the given level and populates hidden safe/trap tiles
+     * with a guaranteed reachable path from Start to Destination.
+     * @param {object} level
+     * @returns {object}
+     */
+    _createPopulatedBoard(level) {
+      const board = new TileMemory.BoardGrid(level);
+      this.tileGenerator.populateBoard(board);
+      if (this.blockerSystem) {
+        this.blockerSystem.generateForBoard(board);
+      }
+      return board;
+    }
+
+    /**
+     * Initializes DOM references, canvas observer, renderer, preview flow, and input controls.
+     */
+    init() {
+      const canvas = document.getElementById("game-canvas");
+      const wrapper = document.getElementById("canvas-wrapper");
+
+      this.canvasManager = new TileMemory.CanvasManager(canvas, wrapper, () => {
+        this.render();
+      });
+
+      this.renderer = new TileMemory.Renderer(this.canvasManager.ctx);
+
+      this.hudManager = new TileMemory.HudManager({
+        levels: TileMemory.LEVELS,
+        getLevelMetrics: TileMemory.getLevelMetrics,
+        onLevelSelect: (levelId) => this.selectLevel(levelId),
+        onStartGame: () => this.openGameScreen(),
+        onReturnToMenu: () => this.openMenuScreen(),
+        onShowLevelSelect: () => this.openLevelSelectScreen(),
+        onRestartLevel: () => this.restartLevel(),
+        onContinueNextLevel: () => this.continueToNextLevel(),
+        onResetProgress: () => this.resetProgression(),
+      });
+
+      this.previewController = new TileMemory.PreviewController({
+        onStateChange: (snapshot) => this._handlePhaseChange(snapshot),
+      });
+
+      this.levelTimer = new TileMemory.LevelTimer({
+        onTick: (timerSnapshot) => {
+          if (this.hudManager) {
+            this.hudManager.updateTimerDisplay(timerSnapshot);
+          }
+        },
+        onExpire: () => this._handleTimeExpired(),
+      });
+
+      this._bindCanvasEvents(canvas);
+      this._bindKeyboardEvents(canvas);
+      this.hudManager.init(this.activeLevel, this.progressionManager);
+      this.canvasManager.init();
+    }
+
+    /**
+     * Binds pointer click and hover listeners on the 2D canvas.
+     * @param {HTMLCanvasElement} canvas
+     */
+    _bindCanvasEvents(canvas) {
+      if (!canvas) return;
+
+      canvas.addEventListener("click", (event) => {
+        this._handleCanvasClick(event, canvas);
+      });
+
+      canvas.addEventListener("mousemove", (event) => {
+        this._handleCanvasHover(event, canvas);
+      });
+
+      canvas.addEventListener("mouseleave", () => {
+        if (this.hoveredTileId !== null) {
+          this.hoveredTileId = null;
+          canvas.style.cursor = "default";
+          if (this.currentScreen === "game") {
+            this.render();
+          }
+        }
+      });
+    }
+
+    /**
+     * Binds keyboard arrow key navigation on the Game Screen.
+     * @param {HTMLCanvasElement} canvas
+     */
+    _bindKeyboardEvents(canvas) {
+      document.addEventListener("keydown", (event) => {
+        const delta = ARROW_DELTAS[event.key];
+        if (!delta || this.currentScreen !== "game") {
+          return;
+        }
+
+        // Prevent arrow keys from scrolling the page while on the Game Screen.
+        event.preventDefault();
+
+        if (event.repeat) {
+          return;
+        }
+
+        this._handleArrowMove(delta, canvas);
+      });
+    }
+
+    /**
+     * Translates a pointer event to logical canvas coordinates.
+     * @param {MouseEvent} event
+     * @param {HTMLCanvasElement} canvas
+     * @returns {{ x: number, y: number }}
+     */
+    _getCanvasPoint(event, canvas) {
+      const rect = canvas.getBoundingClientRect();
+      return {
+        x: event.clientX - rect.left,
+        y: event.clientY - rect.top,
+      };
+    }
+
+    /**
+     * Processes a mouse click onto the board grid.
+     * @param {MouseEvent} event
+     * @param {HTMLCanvasElement} canvas
+     */
+    _handleCanvasClick(event, canvas) {
+      if (this.currentScreen !== "game" || !this.renderer || !this.previewController) {
+        return;
+      }
+
+      const point = this._getCanvasPoint(event, canvas);
+      const tile = this.renderer.getTileAtPoint(point.x, point.y, this.boardGrid);
+      this._attemptMoveToTile(tile, canvas);
+    }
+
+    /**
+     * Processes a keyboard arrow key move relative to currentPos.
+     * @param {{ dr: number, dc: number }} delta
+     * @param {HTMLCanvasElement} canvas
+     */
+    _handleArrowMove(delta, canvas) {
+      if (
+        !this.previewController ||
+        this.previewController.phase !== TileMemory.GAME_PHASES.ACTIVE ||
+        !this.tileInteraction.currentPos
+      ) {
+        return;
+      }
+
+      const targetRow = this.tileInteraction.currentPos.row + delta.dr;
+      const targetCol = this.tileInteraction.currentPos.col + delta.dc;
+      const tile = this.boardGrid.getTile(targetRow, targetCol);
+      this._attemptMoveToTile(tile, canvas);
+    }
+
+    /**
+     * Unified movement pipeline shared by mouse clicks and arrow keys.
+     * Handles safe continuation, trap Game Over, and destination Victory.
+     * @param {object|null} tile
+     * @param {HTMLCanvasElement} canvas
+     */
+    _attemptMoveToTile(tile, canvas) {
+      const nowMs = performance.now();
+      const isTileBlocked = Boolean(
+        tile && this.blockerSystem && this.blockerSystem.isTileBlocked(tile.row, tile.col)
+      );
+      const result = this.tileInteraction.selectTile(
+        tile,
+        this.boardGrid,
+        this.previewController.phase,
+        nowMs,
+        this.playerCharacter.isMoving(),
+        isTileBlocked
+      );
+
+      const position = this.tileInteraction.currentPos;
+      const destination = this.boardGrid.destination;
+      const maxDistance =
+        Math.abs(this.boardGrid.start.row - destination.row) +
+        Math.abs(this.boardGrid.start.col - destination.col);
+      const remainingDistance = position
+        ? Math.abs(position.row - destination.row) +
+          Math.abs(position.col - destination.col)
+        : maxDistance;
+      const progressRatio =
+        maxDistance > 0 ? 1 - remainingDistance / maxDistance : 0;
+
+      this.hudManager.updateInteractionFeedback(
+        {
+          moves: this.tileInteraction.moves,
+          score: this.tileInteraction.score,
+        },
+        result,
+        progressRatio
+      );
+
+      if (!result.accepted) {
+        return;
+      }
+
+      if (result.outcome === "safe") {
+        this.playerCharacter.moveTo(result.tile.row, result.tile.col, nowMs);
+        this._syncTutorialHint(this.previewController.phase, result);
+      } else if (result.outcome === "trap") {
+        this._syncTutorialHint(this.previewController.phase, result);
+        this._handleTrapTriggered();
+      } else if (result.outcome === "goal") {
+        this.playerCharacter.moveTo(result.tile.row, result.tile.col, nowMs);
+        this._syncTutorialHint(this.previewController.phase, result);
+        this._handleDestinationReached(nowMs);
+      }
+
+      this._updateHoverCursor(canvas, tile);
+      this.render(nowMs);
+    }
+
+    /**
+     * Stops movement and shows the Game Over overlay after a trap is triggered.
+     */
+    _handleTrapTriggered() {
+      this._clearOutcomeTimer();
+      if (this.levelTimer) {
+        this.levelTimer.stop();
+      }
+      if (this.blockerSystem) {
+        this.blockerSystem.stop();
+      }
+      const stats = {
+        score: this.tileInteraction.score,
+        moves: this.tileInteraction.moves,
+      };
+      const level = this.activeLevel;
+
+      this._outcomeTimerId = global.setTimeout(() => {
+        this._outcomeTimerId = null;
+        if (this.currentScreen === "game") {
+          this.hudManager.showGameOverOverlay(stats, level, "trap");
+        }
+      }, 260);
+    }
+
+    /**
+     * Stops movement and shows the Time's Up Game Over overlay when the countdown reaches 0.
+     */
+    _handleTimeExpired() {
+      if (!this.tileInteraction.expireTime()) {
+        return;
+      }
+
+      this._clearOutcomeTimer();
+      if (this.blockerSystem) {
+        this.blockerSystem.stop();
+      }
+
+      const canvas = document.getElementById("game-canvas");
+      this.hoveredTileId = null;
+      if (canvas) {
+        canvas.style.cursor = "default";
+      }
+
+      const stats = {
+        score: this.tileInteraction.score,
+        moves: this.tileInteraction.moves,
+      };
+
+      if (this.currentScreen === "game") {
+        this.hudManager.showGameOverOverlay(stats, this.activeLevel, "timeout");
+        this.render();
+      }
+    }
+
+    /**
+     * Triggers the destination celebration, unlocks the next level (if any),
+     * and presents the Victory or Final Completion screen.
+     * @param {number} nowMs
+     */
+    _handleDestinationReached(nowMs) {
+      this._clearOutcomeTimer();
+      if (this.levelTimer) {
+        this.levelTimer.stop();
+      }
+      if (this.blockerSystem) {
+        this.blockerSystem.stop();
+      }
+      this._celebrationStartMs = nowMs;
+
+      const totalLevels = TileMemory.LEVELS.length;
+      const isFinalLevel = this.activeLevel.id >= totalLevels;
+
+      const timeBonus =
+        this.levelTimer && this.levelTimer.isTimed
+          ? (this.levelTimer.getRemainingSeconds() || 0) * 10
+          : 0;
+      const grandmasterBonus = isFinalLevel ? 500 : 0;
+      this.tileInteraction.score += timeBonus + grandmasterBonus;
+
+      if (this.hudManager && this.hudManager.elements.hudScore) {
+        this.hudManager.elements.hudScore.textContent = String(this.tileInteraction.score);
+      }
+
+      if (this.activeLevel.isTutorial) {
+        this.isTutorialFirstAttempt = false;
+      }
+
+      this.progressionManager.completeLevel(
+        this.activeLevel.id,
+        this.tileInteraction.score
+      );
+      if (this.hudManager) {
+        this.hudManager.updateProgressionState(this.progressionManager);
+      }
+
+      const stats = {
+        score: this.tileInteraction.score,
+        moves: this.tileInteraction.moves,
+      };
+      const level = this.activeLevel;
+
+      this._outcomeTimerId = global.setTimeout(() => {
+        this._outcomeTimerId = null;
+        if (this.currentScreen === "game") {
+          this.hudManager.showVictoryOverlay(stats, level, isFinalLevel);
+        }
+      }, 320);
+    }
+
+    /**
+     * Cancels any pending Game Over / Victory display timeout.
+     */
+    _clearOutcomeTimer() {
+      if (this._outcomeTimerId !== null) {
+        global.clearTimeout(this._outcomeTimerId);
+        this._outcomeTimerId = null;
+      }
+    }
+
+    /**
+     * Updates hover highlight and pointer cursor for valid neighboring tiles.
+     * @param {MouseEvent} event
+     * @param {HTMLCanvasElement} canvas
+     */
+    _handleCanvasHover(event, canvas) {
+      if (this.currentScreen !== "game" || !this.renderer || !this.previewController) {
+        return;
+      }
+
+      if (
+        this.previewController.phase !== TileMemory.GAME_PHASES.ACTIVE ||
+        this.playerCharacter.isMoving()
+      ) {
+        if (this.hoveredTileId !== null || canvas.style.cursor !== "default") {
+          this.hoveredTileId = null;
+          canvas.style.cursor = "default";
+        }
+        return;
+      }
+
+      const point = this._getCanvasPoint(event, canvas);
+      const tile = this.renderer.getTileAtPoint(point.x, point.y, this.boardGrid);
+      const changed = this._updateHoverCursor(canvas, tile);
+
+      if (changed) {
+        this.render();
+      }
+    }
+
+    /**
+     * Updates hoveredTileId and canvas cursor based on strict orthogonal adjacency.
+     * @param {HTMLCanvasElement} canvas
+     * @param {object|null} tile
+     * @returns {boolean} True if hoveredTileId changed.
+     */
+    _updateHoverCursor(canvas, tile) {
+      const { ATTEMPT_STATUS } = TileMemory;
+      const isBlocked = Boolean(
+        tile && this.blockerSystem && this.blockerSystem.isTileBlocked(tile.row, tile.col)
+      );
+      const canSelect =
+        this.tileInteraction.status === ATTEMPT_STATUS.PLAYING &&
+        !this.playerCharacter.isMoving() &&
+        !isBlocked &&
+        this.tileInteraction.isOrthogonalNeighbor(tile);
+
+      if (canvas) {
+        canvas.style.cursor = canSelect ? "pointer" : "default";
+      }
+
+      const nextHoveredId = canSelect ? tile.id : null;
+      if (nextHoveredId !== this.hoveredTileId) {
+        this.hoveredTileId = nextHoveredId;
+        return true;
+      }
+      return false;
+    }
+
+    /**
+     * Starts the 60fps animation loop for character idle bobbing, movement, and celebration.
+     */
+    _startRenderLoop() {
+      if (this._animRafId !== null) {
+        return;
+      }
+      const tick = () => {
+        if (this.currentScreen !== "game") {
+          this._animRafId = null;
+          return;
+        }
+        const nowMs = performance.now();
+        this.playerCharacter.update(nowMs);
+        if (this.blockerSystem) {
+          this.blockerSystem.update(nowMs, this.tileInteraction.currentPos);
+        }
+        this.render(nowMs);
+        this._animRafId = global.requestAnimationFrame(tick);
+      };
+      this._animRafId = global.requestAnimationFrame(tick);
+    }
+
+    /**
+     * Stops the animation loop when leaving the Game Screen.
+     */
+    _stopRenderLoop() {
+      if (this._animRafId !== null) {
+        global.cancelAnimationFrame(this._animRafId);
+        this._animRafId = null;
+      }
+    }
+
+    /**
+     * Transitions from the Main Menu to the Game Screen, places character at start,
+     * sizes the canvas, and starts the memory preview + 3, 2, 1 countdown.
+     */
+    openGameScreen() {
+      this._clearOutcomeTimer();
+      this._celebrationStartMs = null;
+      this.currentScreen = "game";
+      this.tileInteraction.reset();
+      if (this.levelTimer) {
+        this.levelTimer.reset(this.activeLevel.timeLimitSec);
+      }
+      this.hoveredTileId = null;
+      this.playerCharacter.placeAt(this.boardGrid.start.row, this.boardGrid.start.col);
+      this.hudManager.updateActiveLevel(this.activeLevel);
+      if (!this.activeLevel.isTutorial && (this.activeLevel.blockerCount || 0) === 0 && this.activeLevel.id !== 3 && this.activeLevel.id !== 4 && !this.activeLevel.isFinalStage) {
+        this.hudManager.updateTutorialHint(false);
+      }
+      this.hudManager.showGameScreen();
+
+      // Re-measure canvas once the Game Screen container becomes visible,
+      // then start the preview and character animation loop.
+      global.requestAnimationFrame(() => {
+        if (this.currentScreen !== "game") {
+          return;
+        }
+        if (this.canvasManager) {
+          this.canvasManager.resize();
+        }
+        this.blockerSystem.start();
+        this.previewController.start(this.boardGrid);
+        this._startRenderLoop();
+      });
+    }
+
+    /**
+     * Returns from the Game Screen back to the Main Menu and stops pending timers.
+     */
+    openMenuScreen() {
+      this._clearOutcomeTimer();
+      this._celebrationStartMs = null;
+      this.currentScreen = "menu";
+      this.hoveredTileId = null;
+      this.tileInteraction.reset();
+      this._stopRenderLoop();
+      if (this.levelTimer) {
+        this.levelTimer.stop();
+      }
+      if (this.blockerSystem) {
+        this.blockerSystem.stop();
+      }
+      if (this.previewController) {
+        this.previewController.stop();
+      }
+      this.hudManager.updateTutorialHint(false);
+      this.hudManager.updateProgressionState(this.progressionManager);
+      this.hudManager.showMenuScreen();
+    }
+
+    /**
+     * Opens Level Selection and pauses any active gameplay systems.
+     */
+    openLevelSelectScreen() {
+      this._clearOutcomeTimer();
+      this._celebrationStartMs = null;
+      this.currentScreen = "levels";
+      this.hoveredTileId = null;
+      this.tileInteraction.reset();
+      this._stopRenderLoop();
+      if (this.levelTimer) {
+        this.levelTimer.stop();
+      }
+      if (this.blockerSystem) {
+        this.blockerSystem.stop();
+      }
+      if (this.previewController) {
+        this.previewController.stop();
+      }
+      this.hudManager.updateTutorialHint(false);
+      this.hudManager.updateProgressionState(this.progressionManager);
+      this.hudManager.showLevelSelectScreen();
+    }
+
+    /**
+     * Switches the active unlocked level configuration, generates a valid board,
+     * places the character at the starting tile, and runs preview if on Game Screen.
+     * @param {number} levelId
+     * @returns {boolean}
+     */
+    selectLevel(levelId) {
+      if (!this.progressionManager.isUnlocked(levelId)) {
+        return false;
+      }
+
+      this._clearOutcomeTimer();
+      this._celebrationStartMs = null;
+      if (this.previewController) {
+        this.previewController.stop();
+      }
+      if (this.levelTimer) {
+        this.levelTimer.stop();
+      }
+      this.hoveredTileId = null;
+      this.tileInteraction.reset();
+      this.activeLevel = TileMemory.getLevelById(levelId);
+      this.boardGrid = this._createPopulatedBoard(this.activeLevel);
+      this.playerCharacter.placeAt(this.boardGrid.start.row, this.boardGrid.start.col);
+      this.hudManager.updateActiveLevel(this.activeLevel);
+      if (this.levelTimer) {
+        this.levelTimer.reset(this.activeLevel.timeLimitSec);
+      }
+      if (!this.activeLevel.isTutorial && (this.activeLevel.blockerCount || 0) === 0 && this.activeLevel.id !== 3 && this.activeLevel.id !== 4 && !this.activeLevel.isFinalStage) {
+        this.hudManager.updateTutorialHint(false);
+      }
+
+      if (this.currentScreen === "game") {
+        this.blockerSystem.start();
+        this.previewController.start(this.boardGrid);
+      }
+      return true;
+    }
+
+    /**
+     * Opens the next unlocked level from the Victory overlay (Levels 1-4).
+     * Does nothing if Level 5 is active or if the next level is still locked.
+     * @returns {boolean}
+     */
+    continueToNextLevel() {
+      const nextLevelId = this.activeLevel.id + 1;
+      if (
+        nextLevelId > TileMemory.LEVELS.length ||
+        !this.progressionManager.isUnlocked(nextLevelId)
+      ) {
+        return false;
+      }
+
+      return this.selectLevel(nextLevelId);
+    }
+
+    /**
+     * Generates a fresh board for the current level, resets the character to start,
+     * and runs its preview + countdown.
+     */
+    restartLevel() {
+      this._clearOutcomeTimer();
+      this._celebrationStartMs = null;
+      if (this.previewController) {
+        this.previewController.stop();
+      }
+      if (this.levelTimer) {
+        this.levelTimer.stop();
+      }
+      this.hoveredTileId = null;
+      this.tileInteraction.reset();
+      this.boardGrid = this._createPopulatedBoard(this.activeLevel);
+      this.playerCharacter.placeAt(this.boardGrid.start.row, this.boardGrid.start.col);
+      this.hudManager.updateActiveLevel(this.activeLevel);
+      if (this.levelTimer) {
+        this.levelTimer.reset(this.activeLevel.timeLimitSec);
+      }
+      if (!this.activeLevel.isTutorial && (this.activeLevel.blockerCount || 0) === 0 && this.activeLevel.id !== 3 && this.activeLevel.id !== 4 && !this.activeLevel.isFinalStage) {
+        this.hudManager.updateTutorialHint(false);
+      }
+
+      if (this.currentScreen === "game") {
+        this.blockerSystem.start();
+        this.previewController.start(this.boardGrid);
+      }
+    }
+
+    /**
+     * Handles phase transitions from PreviewController and refreshes UI + canvas.
+     * @param {object} snapshot
+     */
+    _handlePhaseChange(snapshot) {
+      if (snapshot.phase === TileMemory.GAME_PHASES.ACTIVE) {
+        this.tileInteraction.beginAttempt(this.boardGrid);
+        this.playerCharacter.placeAt(this.boardGrid.start.row, this.boardGrid.start.col);
+        if (this.levelTimer) {
+          this.levelTimer.start(this.activeLevel.timeLimitSec);
+        }
+      } else if (this.levelTimer && snapshot.phase === TileMemory.GAME_PHASES.PREVIEW) {
+        this.levelTimer.reset(this.activeLevel.timeLimitSec);
+      }
+
+      if (this.hudManager) {
+        this.hudManager.updatePhaseState(snapshot, this.activeLevel);
+        this._syncTutorialHint(snapshot.phase);
+      }
+      if (this.currentScreen === "game") {
+        this.render();
+      }
+    }
+
+    /**
+     * Displays step-by-step beginner instructions during the Level 1 tutorial
+     * and explains predictable moving blockers on levels that feature them.
+     * @param {string} phase
+     * @param {{ outcome?: string }} [result]
+     */
+    _syncTutorialHint(phase, result) {
+      if (!this.hudManager) return;
+
+      const { GAME_PHASES } = TileMemory;
+      const hasBlockers = (this.activeLevel.blockerCount || 0) > 0;
+      const isTimedIntro = this.activeLevel.id === 3 && typeof this.activeLevel.timeLimitSec === "number";
+      const isFinalStage = Boolean(this.activeLevel.isFinalStage);
+      const showTutorial = Boolean(this.activeLevel.isTutorial && this.isTutorialFirstAttempt);
+
+      if (!showTutorial && !hasBlockers && !isTimedIntro && !isFinalStage) {
+        this.hudManager.updateTutorialHint(false);
+        return;
+      }
+
+      if (isFinalStage) {
+        let finalMsg = `Grandmaster (${this.activeLevel.timeLimitSec}s): 16 hidden traps & 4 blockers — reach the golden FINALE!`;
+        if (result && result.outcome === "goal") {
+          finalMsg = "GRANDMASTER COMPLETE! You conquered the final board!";
+        } else if (result && result.outcome === "trap") {
+          finalMsg = "Hidden trap triggered in the finale! Retry and trust your memory.";
+        } else if (phase === GAME_PHASES.PREVIEW) {
+          finalMsg = `Final Challenge (${(this.activeLevel.previewMs / 1000).toFixed(1)}s preview): Memorize the winding route past 16 traps!`;
+        } else if (phase === GAME_PHASES.COUNTDOWN) {
+          finalMsg = `Get ready! 4 dynamic blockers patrol the 6 × 6 arena (${this.activeLevel.timeLimitSec}s timer).`;
+        }
+        this.hudManager.updateTutorialHint(true, finalMsg, {
+          badge: "Final Stage",
+          variant: "finale",
+        });
+        return;
+      }
+
+      if (this.activeLevel.id === 4) {
+        let l4Msg = `Dynamic Blockers (${this.activeLevel.timeLimitSec}s): Watch 3-tile sweeps — cyan arrows show open moves.`;
+        if (result && result.outcome === "goal") {
+          l4Msg = "Outstanding focus! You mastered the changing blocker patterns.";
+        } else if (result && result.outcome === "trap") {
+          l4Msg = "Hidden trap triggered! Click Retry Level to try again.";
+        } else if (phase === GAME_PHASES.PREVIEW) {
+          l4Msg = `Memorize the longer route (${(this.activeLevel.previewMs / 1000).toFixed(1)}s) — 3 blockers sweep along dashed lanes!`;
+        } else if (phase === GAME_PHASES.COUNTDOWN) {
+          l4Msg = `Get ready! Track the changing blocker lanes (${this.activeLevel.timeLimitSec}s timer).`;
+        }
+        this.hudManager.updateTutorialHint(true, l4Msg, {
+          badge: "3 Blockers",
+          variant: "blocker",
+        });
+        return;
+      }
+
+      if (isTimedIntro) {
+        let timerMsg = `Countdown Challenge (${this.activeLevel.timeLimitSec}s): Recall the safe route and avoid the 7 hidden traps!`;
+        if (result && result.outcome === "goal") {
+          timerMsg = "Awesome! You beat the countdown and reached GOAL safely.";
+        } else if (result && result.outcome === "trap") {
+          timerMsg = "That tile was a hidden trap! Click Retry Level to try again.";
+        } else if (phase === GAME_PHASES.PREVIEW) {
+          timerMsg = `Memorize the longer safe path carefully — the ${this.activeLevel.timeLimitSec}s timer starts after the preview!`;
+        } else if (phase === GAME_PHASES.COUNTDOWN) {
+          timerMsg = `Get ready! Timer (${this.activeLevel.timeLimitSec}s) starts right after the countdown.`;
+        }
+        this.hudManager.updateTutorialHint(true, timerMsg, {
+          badge: `${this.activeLevel.timeLimitSec}s Timer`,
+          variant: "timer",
+        });
+        return;
+      }
+
+      if (hasBlockers) {
+        let blockerMsg =
+          "Orange blockers patrol back and forth predictably. Wait for a tile to clear before stepping!";
+        if (result && result.outcome === "goal") {
+          blockerMsg = "Great timing! You cleared the blockers and reached GOAL.";
+        } else if (result && result.outcome === "trap") {
+          blockerMsg = "Watch out for hidden traps! Click Retry Level to try again.";
+        } else if (phase === GAME_PHASES.PREVIEW) {
+          blockerMsg =
+            "Memorize the green route! Orange blockers slide along dashed lanes — they pause at each tile.";
+        } else if (phase === GAME_PHASES.COUNTDOWN) {
+          blockerMsg = "Watch the blockers' patrol rhythm and get ready to move!";
+        }
+        this.hudManager.updateTutorialHint(true, blockerMsg, {
+          badge: "Blockers",
+          variant: "blocker",
+        });
+        return;
+      }
+
+      let message = "Watch and memorize the glowing green path to the golden GOAL tile.";
+
+      if (result && result.outcome === "trap") {
+        message = "That tile was a hidden trap! Click Retry Level and follow the 4s green path.";
+      } else if (result && result.outcome === "goal") {
+        message = "Great job! You reached the golden GOAL tile safely.";
+      } else if (phase === GAME_PHASES.PREVIEW) {
+        message =
+          "Step 1: Memorize this simple green route to the golden GOAL tile (no timer!).";
+      } else if (phase === GAME_PHASES.COUNTDOWN) {
+        message = "Get ready! Remember the safe path — traps are hidden on the other tiles.";
+      } else if (phase === GAME_PHASES.ACTIVE) {
+        if (this.tileInteraction.moves === 0) {
+          message =
+            "Step 2: Click a glowing adjacent tile or press Arrow Keys (↑ ↓ ← →) to step toward GOAL.";
+        } else {
+          message =
+            "Nice move! Keep stepping one tile at a time onto safe tiles to reach GOAL.";
+        }
+      }
+
+      this.hudManager.updateTutorialHint(true, message, {
+        badge: "Tutorial",
+        variant: "tutorial",
+      });
+    }
+
+    /**
+     * Draws the current BoardGrid, moving blockers, player character, and celebration particles.
+     * @param {number} [timeMs]
+     */
+    render(timeMs = performance.now()) {
+      if (!this.renderer || !this.canvasManager || !this.boardGrid) return;
+      const isPreview =
+        this.previewController &&
+        this.previewController.phase === TileMemory.GAME_PHASES.PREVIEW;
+      const isActive =
+        this.previewController &&
+        this.previewController.phase === TileMemory.GAME_PHASES.ACTIVE;
+
+      const celebrationElapsedMs =
+        this._celebrationStartMs !== null ? Math.max(0, timeMs - this._celebrationStartMs) : null;
+
+      this.renderer.render(
+        {
+          width: this.canvasManager.width,
+          height: this.canvasManager.height,
+        },
+        this.boardGrid,
+        {
+          showSafePathTrace: isPreview,
+          validTileIds: isActive
+            ? this.tileInteraction.getValidNextTileIds(this.boardGrid, this.blockerSystem)
+            : null,
+          movableTileIds: isActive
+            ? this.tileInteraction.getMovableTileIds(this.boardGrid, this.blockerSystem)
+            : null,
+          blockedTileIds: this.blockerSystem ? this.blockerSystem.getBlockedTileIds() : null,
+          incomingBlockerIds: this.blockerSystem
+            ? this.blockerSystem.getIncomingTileIds()
+            : null,
+          hoveredTileId: isActive ? this.hoveredTileId : null,
+          currentPos: isActive ? this.tileInteraction.currentPos : null,
+          playerCharacter: this.playerCharacter,
+          blockers: this.blockerSystem ? this.blockerSystem.getBlockers() : null,
+          timeMs,
+          celebrationElapsedMs,
+        }
+      );
+    }
+  }
+
+  document.addEventListener("DOMContentLoaded", () => {
+    const app = new TileMemoryApp();
+    app.init();
+    TileMemory.app = app;
+  });
+})(window);
