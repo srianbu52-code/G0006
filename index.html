@@ -50,9 +50,9 @@
 
         <div class="menu-secondary-row">
           <button type="button" class="menu-btn menu-btn-secondary" id="btn-level-select">
-            <span class="menu-btn-icon" aria-hidden="true">⊞</span>
+            <span class="menu-btn-icon" aria-hidden="true">↗</span>
             <span class="menu-btn-content">
-              <span class="menu-btn-label">Level Selection</span>
+              <span class="menu-btn-label">Progress Map</span>
               <span class="menu-btn-sub" id="menu-levels-sub">1 / 5 Unlocked • 0 Completed</span>
             </span>
           </button>
@@ -209,8 +209,8 @@
     </section>
   </main>
 
-  <!-- Level Selection -->
-  <main class="level-select-screen is-hidden" id="level-select-screen" aria-label="Level Selection" aria-hidden="true">
+  <!-- Player Progress Map -->
+  <main class="level-select-screen is-hidden" id="level-select-screen" aria-label="Player Progress Map" aria-hidden="true">
     <div class="menu-backdrop" aria-hidden="true">
       <div class="glow-orb glow-orb-1"></div>
       <div class="glow-orb glow-orb-2"></div>
@@ -221,17 +221,24 @@
       <header class="level-select-header">
         <button type="button" class="btn btn-back level-select-back" id="btn-levels-back">
           <span aria-hidden="true">←</span>
-          <span>Main Menu</span>
+          <span>Back</span>
         </button>
         <div class="level-select-heading">
-          <span class="menu-kicker">Choose Your Challenge</span>
-          <h1 class="menu-title">Select a Level</h1>
-          <p>Pick up where you left off. Complete each challenge to unlock the next.</p>
+          <span class="menu-kicker">Your Tile Memory Journey</span>
+          <h1 class="menu-title">Progress Map</h1>
+          <p>Follow the path through all five levels. Choose any unlocked stop to play or replay it.</p>
         </div>
         <div class="level-select-progress" id="level-select-progress">0 / 5 Completed</div>
       </header>
 
-      <div class="level-select-grid" id="level-select-grid" aria-label="Available game levels">
+      <div class="progress-map-legend" aria-label="Progress map legend">
+        <span><span class="progress-map-legend-icon is-completed" aria-hidden="true">✓</span>Completed</span>
+        <span><span class="progress-map-legend-icon is-current" aria-hidden="true">●</span>Current</span>
+        <span><span class="progress-map-legend-icon is-unlocked" aria-hidden="true">↗</span>Unlocked</span>
+        <span><span class="progress-map-legend-icon is-locked" aria-hidden="true">×</span>Locked</span>
+      </div>
+
+      <div class="level-select-grid progress-map-grid" id="level-select-grid" aria-label="Five-level progress map">
         <!-- Populated by HudManager -->
       </div>
 

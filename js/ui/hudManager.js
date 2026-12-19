@@ -142,6 +142,7 @@
 
       this._sidebarButtons = new Map();
       this._levelCards = new Map();
+      this.activeLevelId = null;
     }
 
     /**
@@ -251,7 +252,6 @@
         stateBadge.className = "level-state-badge is-locked";
         stateBadge.textContent = "Locked";
         top.appendChild(number);
-        top.appendChild(stateBadge);
 
         const title = document.createElement("span");
         title.className = "level-select-card-title";
@@ -267,11 +267,16 @@
         const timeText = level.timeLimitSec == null ? "No timer" : `${level.timeLimitSec}s`;
         const meta = document.createElement("span");
         meta.className = "level-select-meta";
-        meta.textContent = `${level.rows} × ${level.cols} board • ${totalTiles} tiles • ${timeText}`;
+        meta.textContent = `${level.rows} × ${level.cols} • ${totalTiles} tiles • ${timeText}`;
 
         const record = document.createElement("span");
         record.className = "level-select-record";
         record.textContent = "Best — • ☆☆☆";
+
+        const stars = document.createElement("span");
+        stars.className = "level-select-stars";
+        stars.textContent = "☆☆☆";
+        stars.setAttribute("aria-label", "No stars earned");
 
         const footer = document.createElement("span");
         footer.className = "level-select-card-footer";
@@ -284,11 +289,21 @@
         footer.appendChild(pill);
         footer.appendChild(action);
 
+        const statusRow = document.createElement("span");
+        statusRow.className = "level-select-status-row";
+        statusRow.appendChild(stateBadge);
+        statusRow.appendChild(stars);
+
+        const content = document.createElement("span");
+        content.className = "level-select-card-content";
+        content.appendChild(title);
+        content.appendChild(meta);
+        content.appendChild(statusRow);
+        content.appendChild(record);
+        content.appendChild(footer);
+
         card.appendChild(top);
-        card.appendChild(title);
-        card.appendChild(meta);
-        card.appendChild(record);
-        card.appendChild(footer);
+        card.appendChild(content);
 
         card.addEventListener("click", () => {
           if (card.disabled) return;
@@ -309,6 +324,7 @@
           pill,
           stateBadge,
           action,
+          stars,
           record,
           level,
         });
@@ -324,6 +340,14 @@
       if (!progressionManager) return;
       const summary = progressionManager.getSummary();
       this.highestUnlockedLevel = summary.highestUnlockedLevel;
+      if (this.elements.levelSelectGrid && summary.totalLevels > 1) {
+        const progressPercent =
+          ((summary.highestUnlockedLevel - 1) / (summary.totalLevels - 1)) * 100;
+        this.elements.levelSelectGrid.style.setProperty(
+          "--map-progress",
+          `${progressPercent}%`
+        );
+      }
 
       this._sidebarButtons.forEach(({ button, pill, level }, id) => {
         const status = progressionManager.getLevelStatus(id);
@@ -347,16 +371,19 @@
         }
       });
 
-      this._levelCards.forEach(({ card, pill, stateBadge, action, record, level }, id) => {
+      this._levelCards.forEach(({ card, pill, stateBadge, action, stars, record, level }, id) => {
         const status = progressionManager.getLevelStatus(id);
         const isLocked = status === "locked";
         const isCompleted = status === "completed";
+        const isCurrent = id === this.activeLevelId;
 
         card.disabled = isLocked;
         card.classList.toggle("is-locked", isLocked);
         card.classList.toggle("is-completed", isCompleted);
         card.classList.toggle("is-available", status === "unlocked");
+        card.classList.toggle("is-current", isCurrent);
         card.setAttribute("aria-disabled", isLocked ? "true" : "false");
+        card.setAttribute("aria-current", isCurrent ? "step" : "false");
 
         pill.className = `difficulty-pill difficulty-${level.difficultyKey}`;
         pill.textContent = level.difficulty;
@@ -365,25 +392,39 @@
           stateBadge.textContent = "Locked";
           action.textContent = `Complete Level ${id - 1}`;
         } else if (isCompleted) {
-          stateBadge.className = "level-state-badge is-completed";
-          stateBadge.textContent = "Completed";
+          stateBadge.className = `level-state-badge ${isCurrent ? "is-current" : "is-completed"}`;
+          stateBadge.textContent = isCurrent ? "Current • Complete" : "Completed";
           action.textContent = "Replay level";
         } else {
-          stateBadge.className = "level-state-badge is-unlocked";
-          stateBadge.textContent = "Unlocked";
+          stateBadge.className = `level-state-badge ${isCurrent ? "is-current" : "is-unlocked"}`;
+          stateBadge.textContent = isCurrent ? "Current" : "Unlocked";
           action.textContent = "Play level";
         }
+        stateBadge.setAttribute(
+          "aria-label",
+          isCurrent && isCompleted
+            ? `Level ${id}, current and completed`
+            : `Level ${id}, ${isCurrent ? "current" : status}`
+        );
+        stateBadge.dataset.levelState = isCompleted ? "Completed" : isLocked ? "Locked" : "Unlocked";
+
         const bestScore = progressionManager.getBestScore(id);
         const bestStars = progressionManager.getBestStars(id);
         record.textContent =
           bestScore > 0
-            ? `Best ${bestScore.toLocaleString()} • ${formatStars(bestStars)}`
-            : "Best — • ☆☆☆";
+            ? `Best score ${bestScore.toLocaleString()}`
+            : "No score recorded";
+        stars.textContent = formatStars(bestStars);
+        stars.classList.toggle("has-earned-stars", isCompleted && bestStars > 0);
+        stars.setAttribute(
+          "aria-label",
+          isCompleted ? `${bestStars} of 3 stars earned` : "No stars earned"
+        );
         record.setAttribute(
           "aria-label",
           bestScore > 0
-            ? `Best score ${bestScore}, ${bestStars} of 3 stars`
-            : "No score or stars recorded"
+            ? `Best score ${bestScore}`
+            : "No score recorded"
         );
       });
 
@@ -926,6 +967,7 @@
     updateActiveLevel(level) {
       const { totalTiles, safeCount, trapCount, blockerCount } = this.getLevelMetrics(level);
       const totalLevels = this.levels.length;
+      this.activeLevelId = level.id;
 
       this.hideOutcomeOverlays();
 
@@ -985,8 +1027,26 @@
         button.setAttribute("aria-checked", isActive ? "true" : "false");
       });
 
-      this._levelCards.forEach(({ card }, id) => {
-        card.classList.toggle("is-active", id === level.id);
+      this._levelCards.forEach(({ card, stateBadge }, id) => {
+        const isActive = id === level.id;
+        card.classList.toggle("is-active", isActive);
+        card.classList.toggle("is-current", isActive);
+        card.setAttribute("aria-current", isActive ? "step" : "false");
+        if (isActive && !card.disabled) {
+          stateBadge.className = "level-state-badge is-current";
+          stateBadge.textContent = card.classList.contains("is-completed")
+            ? "Current • Complete"
+            : "Current";
+          stateBadge.setAttribute(
+            "aria-label",
+            card.classList.contains("is-completed")
+              ? `Level ${id}, current and completed`
+              : `Level ${id}, current`
+          );
+        } else if (!card.disabled && stateBadge.dataset.levelState) {
+          stateBadge.className = `level-state-badge is-${stateBadge.dataset.levelState.toLowerCase()}`;
+          stateBadge.textContent = stateBadge.dataset.levelState;
+        }
       });
     }
 
