@@ -20,6 +20,8 @@
   --radius-sm: 10px;
   --radius-md: 14px;
   --radius-lg: 20px;
+  --button-radius: 14px;
+  --button-min-height: 44px;
   --shadow-lg: 0 22px 50px -15px rgba(0, 0, 0, 0.72);
 }
 
@@ -248,9 +250,10 @@ body {
 .menu-btn {
   position: relative;
   width: 100%;
+  min-height: 68px;
   appearance: none;
-  border: 1px solid transparent;
-  border-radius: 16px;
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  border-radius: 18px;
   padding: 14px 16px;
   font-family: inherit;
   color: var(--text-primary);
@@ -263,7 +266,8 @@ body {
     transform 0.18s cubic-bezier(0.22, 1, 0.36, 1),
     box-shadow 0.22s ease,
     border-color 0.2s ease,
-    background 0.2s ease;
+    background 0.2s ease,
+    filter 0.2s ease;
 }
 
 .menu-btn:focus-visible,
@@ -293,7 +297,7 @@ body {
 }
 
 .menu-btn-play:active {
-  transform: translateY(0);
+  transform: translateY(0) scale(0.985);
 }
 
 .menu-btn-secondary {
@@ -310,7 +314,7 @@ body {
 }
 
 .menu-btn-secondary:active {
-  transform: translateY(0);
+  transform: translateY(0) scale(0.985);
 }
 
 .menu-btn-icon {
@@ -541,7 +545,17 @@ body {
   font: inherit;
   text-align: left;
   cursor: pointer;
-  transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease, opacity 0.2s ease;
+  box-shadow: 0 10px 24px -18px rgba(0, 0, 0, 0.8);
+  transition:
+    transform 0.18s cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 0.2s ease,
+    box-shadow 0.2s ease,
+    opacity 0.2s ease,
+    filter 0.2s ease;
+}
+
+.level-select-card:active:not(:disabled) {
+  transform: scale(0.99);
 }
 
 .level-select-card::before {
@@ -1206,34 +1220,39 @@ body {
 .btn-back {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 6px;
-  padding: 8px 12px;
-  background: rgba(25, 35, 56, 0.85);
+  min-height: var(--button-min-height);
+  padding: 9px 13px;
+  background: linear-gradient(150deg, rgba(35, 48, 77, 0.96), rgba(22, 31, 52, 0.96));
   color: var(--text-primary);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-sm);
+  border-color: rgba(129, 140, 248, 0.28);
+  border-radius: var(--button-radius);
   font-size: 0.85rem;
+  box-shadow: 0 6px 16px -10px rgba(99, 102, 241, 0.8);
 }
 
 .btn-back:hover {
-  border-color: var(--border-accent);
-  background: #23304d;
-  transform: translateY(-1px);
+  border-color: rgba(129, 140, 248, 0.65);
+  background: linear-gradient(150deg, rgba(49, 64, 101, 0.98), rgba(27, 38, 64, 0.98));
 }
 
 .btn-pause {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 7px;
+  min-height: var(--button-min-height);
   color: #cffafe;
-  background: rgba(8, 47, 73, 0.75);
+  background: linear-gradient(150deg, rgba(8, 76, 97, 0.92), rgba(8, 47, 73, 0.95));
   border-color: rgba(34, 211, 238, 0.34);
+  border-radius: var(--button-radius);
+  box-shadow: 0 6px 16px -10px rgba(34, 211, 238, 0.72);
 }
 
 .btn-pause:hover {
-  background: rgba(14, 116, 144, 0.5);
-  border-color: rgba(34, 211, 238, 0.7);
-  transform: translateY(-1px);
+  background: linear-gradient(150deg, rgba(14, 116, 144, 0.72), rgba(8, 76, 97, 0.98));
+  border-color: rgba(103, 232, 249, 0.78);
 }
 
 .brand {
@@ -1829,6 +1848,7 @@ body {
 .btn-danger {
   background: linear-gradient(135deg, #f43f5e, #e11d48);
   color: #ffffff;
+  border-color: rgba(253, 164, 175, 0.42);
   box-shadow: 0 10px 24px -6px rgba(244, 63, 94, 0.65);
 }
 
@@ -1840,6 +1860,7 @@ body {
 .btn-success {
   background: linear-gradient(135deg, #10b981, #059669);
   color: #ffffff;
+  border-color: rgba(167, 243, 208, 0.4);
   box-shadow: 0 10px 24px -6px rgba(16, 185, 129, 0.65);
 }
 
@@ -2186,7 +2207,7 @@ body {
   }
 
   .victory-actions .btn {
-    min-height: 38px;
+    min-height: var(--button-min-height);
     padding: 8px 12px;
   }
 
@@ -2257,23 +2278,50 @@ body {
 /* Buttons */
 .btn {
   appearance: none;
-  border: 1px solid transparent;
-  border-radius: var(--radius-sm);
-  padding: 10px 18px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: var(--button-min-height);
+  border-width: 1px;
+  border-style: solid;
+  border-radius: var(--button-radius);
+  padding: 10px 16px;
   font-family: inherit;
   font-size: 0.9rem;
   font-weight: 600;
+  line-height: 1.15;
   cursor: pointer;
-  transition: transform 0.14s ease, background-color 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+  touch-action: manipulation;
+  transition:
+    transform 0.17s cubic-bezier(0.22, 1, 0.36, 1),
+    color 0.18s ease,
+    background 0.18s ease,
+    border-color 0.18s ease,
+    box-shadow 0.18s ease,
+    filter 0.18s ease;
 }
 
-.btn:active {
-  transform: translateY(1px);
+.btn:hover:not(:disabled) {
+  transform: translateY(-2px);
+  box-shadow: 0 10px 24px -12px rgba(99, 102, 241, 0.58);
+  filter: brightness(1.06);
+}
+
+.btn:active:not(:disabled) {
+  transform: translateY(0) scale(0.98);
+  filter: brightness(0.97);
+}
+
+.btn:disabled {
+  cursor: not-allowed;
+  filter: saturate(0.6);
 }
 
 .btn-primary {
   background: linear-gradient(135deg, var(--accent-primary), #4f46e5);
   color: #ffffff;
+  border-color: rgba(165, 180, 252, 0.5);
   box-shadow: 0 8px 22px -6px rgba(99, 102, 241, 0.65);
 }
 
@@ -2283,14 +2331,15 @@ body {
 }
 
 .btn-secondary {
-  background: var(--bg-elevated);
+  background: linear-gradient(145deg, rgba(38, 51, 79, 0.98), rgba(24, 35, 57, 0.98));
   color: var(--text-primary);
-  border-color: var(--border-subtle);
+  border-color: rgba(148, 163, 184, 0.28);
+  box-shadow: 0 7px 18px -14px rgba(0, 0, 0, 0.9);
 }
 
 .btn-secondary:hover {
-  border-color: var(--border-accent);
-  background: #232f47;
+  border-color: rgba(129, 140, 248, 0.62);
+  background: linear-gradient(145deg, #34476e, #202f4d);
 }
 
 .btn-full {
@@ -2344,25 +2393,37 @@ body {
 
 .level-item {
   width: 100%;
+  min-height: 48px;
   text-align: left;
-  padding: 8px 11px;
+  padding: 9px 12px;
   border-radius: var(--radius-md);
-  background: var(--bg-elevated);
-  border: 1px solid var(--border-subtle);
+  background: linear-gradient(145deg, rgba(30, 41, 69, 0.94), rgba(20, 29, 48, 0.96));
+  border: 1px solid rgba(148, 163, 184, 0.2);
   color: var(--text-primary);
   font-family: inherit;
+  font-size: 0.88rem;
   cursor: pointer;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  transition: border-color 0.18s ease, background-color 0.18s ease, transform 0.14s ease;
+  box-shadow: 0 6px 16px -13px rgba(0, 0, 0, 0.8);
+  transition:
+    border-color 0.18s ease,
+    background 0.18s ease,
+    box-shadow 0.18s ease,
+    transform 0.16s ease;
 }
 
 .level-item:hover {
-  border-color: rgba(148, 163, 184, 0.35);
-  background: #212c42;
-  transform: translateY(-1px);
+  border-color: rgba(129, 140, 248, 0.48);
+  background: linear-gradient(145deg, rgba(39, 53, 87, 0.98), rgba(23, 36, 60, 0.98));
+  box-shadow: 0 10px 20px -14px rgba(99, 102, 241, 0.8);
+  transform: translateY(-2px);
+}
+
+.level-item:active:not(:disabled) {
+  transform: scale(0.99);
 }
 
 .level-item.is-active {
@@ -2519,24 +2580,38 @@ body {
 }
 
 .modal-close {
-  width: 34px;
-  height: 34px;
-  border-radius: 10px;
-  border: 1px solid var(--border-subtle);
-  background: var(--bg-elevated);
+  width: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  border-radius: var(--button-radius);
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  background: linear-gradient(145deg, rgba(35, 48, 77, 0.96), rgba(22, 31, 52, 0.96));
   color: var(--text-secondary);
+  font-family: inherit;
   font-size: 0.95rem;
+  font-weight: 700;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  transition: background-color 0.16s ease, color 0.16s ease, border-color 0.16s ease;
+  box-shadow: 0 6px 16px -12px rgba(99, 102, 241, 0.7);
+  transition:
+    background 0.18s ease,
+    color 0.18s ease,
+    border-color 0.18s ease,
+    box-shadow 0.18s ease,
+    transform 0.16s ease;
 }
 
 .modal-close:hover {
   color: var(--text-primary);
-  border-color: var(--border-accent);
-  background: #24314d;
+  border-color: rgba(129, 140, 248, 0.65);
+  background: linear-gradient(145deg, #35476f, #202f4d);
+  transform: translateY(-1px);
+}
+
+.modal-close:active {
+  transform: scale(0.96);
 }
 
 .modal-level-grid {
@@ -2548,24 +2623,35 @@ body {
 .modal-level-card {
   appearance: none;
   width: 100%;
+  min-height: 48px;
   text-align: left;
-  padding: 13px 14px;
-  border-radius: 14px;
-  background: rgba(25, 35, 56, 0.85);
-  border: 1px solid var(--border-subtle);
+  padding: 13px 15px;
+  border-radius: var(--button-radius);
+  background: linear-gradient(145deg, rgba(30, 41, 69, 0.94), rgba(20, 29, 48, 0.96));
+  border: 1px solid rgba(148, 163, 184, 0.2);
   color: var(--text-primary);
   font-family: inherit;
   cursor: pointer;
   display: flex;
   flex-direction: column;
   gap: 8px;
-  transition: transform 0.15s ease, border-color 0.18s ease, background-color 0.18s ease;
+  box-shadow: 0 8px 18px -15px rgba(0, 0, 0, 0.85);
+  transition:
+    transform 0.17s ease,
+    border-color 0.18s ease,
+    background 0.18s ease,
+    box-shadow 0.18s ease;
 }
 
 .modal-level-card:hover {
   transform: translateY(-2px);
-  border-color: rgba(148, 163, 184, 0.38);
-  background: #22304c;
+  border-color: rgba(129, 140, 248, 0.48);
+  background: linear-gradient(145deg, rgba(39, 53, 87, 0.98), rgba(23, 36, 60, 0.98));
+  box-shadow: 0 12px 22px -15px rgba(99, 102, 241, 0.72);
+}
+
+.modal-level-card:active:not(:disabled) {
+  transform: scale(0.99);
 }
 
 .modal-level-card.is-active {
@@ -2697,6 +2783,10 @@ body {
 
   .progress-map-grid .level-select-card.is-available:hover {
     transform: none;
+  }
+
+  .progress-map-grid .level-select-card.is-available:active:not(:disabled) {
+    transform: scale(0.99);
   }
 
   .progress-map-grid .level-select-card-top {
@@ -2952,5 +3042,33 @@ body {
 
   .modal-footer .btn {
     width: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .menu-btn,
+  .btn,
+  .level-select-card,
+  .level-item,
+  .modal-close,
+  .modal-level-card {
+    transition: none;
+  }
+
+  .menu-btn:hover,
+  .menu-btn:active,
+  .btn:hover:not(:disabled),
+  .btn:active:not(:disabled),
+  .level-select-card.is-available:hover,
+  .level-select-card.is-completed:hover,
+  .progress-map-grid .level-select-card.is-available:active:not(:disabled),
+  .level-select-card:active:not(:disabled),
+  .level-item:hover:not(:disabled),
+  .level-item:active:not(:disabled),
+  .modal-close:hover,
+  .modal-close:active,
+  .modal-level-card:hover:not(:disabled),
+  .modal-level-card:active:not(:disabled) {
+    transform: none;
   }
 }
