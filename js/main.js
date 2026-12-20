@@ -39,6 +39,7 @@
       this._animRafId = null;
       this._outcomeTimerId = null;
       this._celebrationStartMs = null;
+      this._tileFeedback = null;
       this._completionScored = false;
 
       this.canvasManager = null;
@@ -296,6 +297,12 @@
       if (!result.accepted) {
         return;
       }
+
+      this._tileFeedback = {
+        tileId: result.tile.id,
+        outcome: result.outcome,
+        startedAtMs: gameTimeMs,
+      };
 
       if (result.outcome === "safe") {
         this.playerCharacter.moveTo(result.tile.row, result.tile.col, gameTimeMs);
@@ -863,6 +870,10 @@
      * @param {object} snapshot
      */
     _handlePhaseChange(snapshot) {
+      if (snapshot.phase === TileMemory.GAME_PHASES.PREVIEW) {
+        this._tileFeedback = null;
+      }
+
       if (snapshot.phase === TileMemory.GAME_PHASES.ACTIVE) {
         this.tileInteraction.beginAttempt(this.boardGrid);
         this.playerCharacter.placeAt(this.boardGrid.start.row, this.boardGrid.start.col);
@@ -1021,6 +1032,13 @@
         this._celebrationStartMs !== null
           ? Math.max(0, gameTimeMs - this._celebrationStartMs)
           : null;
+      const previewElapsedMs = isPreview
+        ? Math.max(
+            0,
+            this.previewController.previewTotalMs -
+              this.previewController.previewRemainingMs
+          )
+        : null;
 
       this.renderer.render(
         {
@@ -1045,6 +1063,8 @@
           playerCharacter: this.playerCharacter,
           blockers: this.blockerSystem ? this.blockerSystem.getBlockers() : null,
           timeMs: gameTimeMs,
+          previewElapsedMs,
+          tileFeedback: this._tileFeedback,
           celebrationElapsedMs,
         }
       );

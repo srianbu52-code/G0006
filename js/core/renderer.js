@@ -58,6 +58,8 @@
      *   playerCharacter?: object|null,
      *   blockers?: Array<object>|null,
      *   timeMs?: number,
+     *   previewElapsedMs?: number|null,
+     *   tileFeedback?: { tileId: string, outcome: string, startedAtMs: number }|null,
      *   celebrationElapsedMs?: number|null
      * }} [renderOptions]
      */
@@ -81,7 +83,7 @@
       this._drawTiles(layout, boardGrid, renderOptions);
 
       if (renderOptions.showSafePathTrace) {
-        this._drawSafePathTrace(layout, boardGrid);
+        this._drawSafePathTrace(layout, boardGrid, renderOptions.previewElapsedMs);
       }
 
       if (Array.isArray(renderOptions.blockers) && renderOptions.blockers.length > 0) {
@@ -562,6 +564,17 @@
       const hoveredTileId = renderOptions.hoveredTileId || null;
       const currentPos = renderOptions.currentPos || null;
       const timeMs = typeof renderOptions.timeMs === "number" ? renderOptions.timeMs : 0;
+      const previewElapsedMs =
+        typeof renderOptions.previewElapsedMs === "number"
+          ? Math.max(0, renderOptions.previewElapsedMs)
+          : null;
+      const tileFeedback = renderOptions.tileFeedback || null;
+      const safePathOrder = new Map();
+      if (previewElapsedMs !== null) {
+        boardGrid.getSafePath().forEach((step, index) => {
+          safePathOrder.set(`${step.row}-${step.col}`, index);
+        });
+      }
 
       boardGrid.forEachTile((tile) => {
         const x = gridX + tile.col * (tileSize + gap);
@@ -576,6 +589,30 @@
         const isCurrent = Boolean(
           currentPos && currentPos.row === tile.row && currentPos.col === tile.col
         );
+        const pathIndex = safePathOrder.get(tile.id);
+        const revealProgress =
+          previewElapsedMs !== null &&
+          tile.state === TileMemory.TILE_STATES.REVEALED &&
+          typeof pathIndex === "number"
+            ? Math.max(0, Math.min(1, (previewElapsedMs - pathIndex * 36) / 260))
+            : 1;
+        if (revealProgress <= 0) {
+          return;
+        }
+
+        const feedbackElapsedMs =
+          tileFeedback && tileFeedback.tileId === tile.id
+            ? timeMs - tileFeedback.startedAtMs
+            : -1;
+        const easedReveal =
+          revealProgress < 1 ? 1 - Math.pow(1 - revealProgress, 3) : 1;
+        this.ctx.save();
+        if (revealProgress < 1) {
+          this.ctx.globalAlpha *= easedReveal;
+          this.ctx.translate(x + tileSize / 2, y + tileSize / 2);
+          this.ctx.scale(0.9 + easedReveal * 0.1, 0.9 + easedReveal * 0.1);
+          this.ctx.translate(-(x + tileSize / 2), -(y + tileSize / 2));
+        }
         this._drawFloorTile(x, y, tileSize, radius, tile, {
           isValidNext,
           isMovable,
@@ -585,7 +622,14 @@
           isCurrent,
           currentPos,
           timeMs,
+          feedbackOutcome:
+            feedbackElapsedMs >= 0 &&
+            feedbackElapsedMs < (tileFeedback.outcome === "trap" ? 700 : 520)
+              ? tileFeedback.outcome
+              : null,
+          feedbackElapsedMs,
         });
+        this.ctx.restore();
       });
     }
 
@@ -619,6 +663,22 @@
       ctx.save();
       // Expanding celebration shockwave ring(s) around the destination tile
       const ringAlpha = Math.max(0, 1 - progress * 1.25);
+      const glowRadius = tileSize * (0.65 + progress * 2.4);
+      const glow = ctx.createRadialGradient(
+        originX,
+        originY,
+        tileSize * 0.15,
+        originX,
+        originY,
+        glowRadius
+      );
+      glow.addColorStop(0, `rgba(251, 191, 36, ${(0.3 * (1 - progress)).toFixed(3)})`);
+      glow.addColorStop(1, "rgba(251, 191, 36, 0)");
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(originX, originY, glowRadius, 0, Math.PI * 2);
+      ctx.fill();
+
       if (ringAlpha > 0) {
         ctx.beginPath();
         ctx.arc(originX, originY, tileSize * (0.45 + progress * 1.35), 0, Math.PI * 2);
@@ -762,17 +822,22 @@
      * @param {object} layout
      * @param {object} boardGrid
      */
-    _drawSafePathTrace(layout, boardGrid) {
+    _drawSafePathTrace(layout, boardGrid, previewElapsedMs = null) {
       const path = boardGrid.getSafePath();
       if (!path || path.length === 0) return;
 
       const ctx = this.ctx;
       const { tileSize, gap, gridX, gridY } = layout;
 
-      const points = path.map((step) => ({
+      const points = path.map((step, index) => ({
         x: gridX + step.col * (tileSize + gap) + tileSize / 2,
         y: gridY + step.row * (tileSize + gap) + tileSize / 2,
+        isRevealed:
+          typeof previewElapsedMs !== "number" ||
+          previewElapsedMs > index * 36,
       }));
+      const visiblePoints = points.filter((point) => point.isRevealed);
+      if (visiblePoints.length === 0) return;
 
       ctx.save();
       ctx.lineJoin = "round";
@@ -780,9 +845,9 @@
 
       // Soft outer glow stroke
       ctx.beginPath();
-      ctx.moveTo(points[0].x, points[0].y);
-      for (let i = 1; i < points.length; i += 1) {
-        ctx.lineTo(points[i].x, points[i].y);
+      ctx.moveTo(visiblePoints[0].x, visiblePoints[0].y);
+      for (let i = 1; i < visiblePoints.length; i += 1) {
+        ctx.lineTo(visiblePoints[i].x, visiblePoints[i].y);
       }
       ctx.lineWidth = Math.max(6, Math.round(tileSize * 0.14));
       ctx.strokeStyle = "rgba(52, 211, 153, 0.28)";
@@ -790,9 +855,9 @@
 
       // Crisp inner path line
       ctx.beginPath();
-      ctx.moveTo(points[0].x, points[0].y);
-      for (let i = 1; i < points.length; i += 1) {
-        ctx.lineTo(points[i].x, points[i].y);
+      ctx.moveTo(visiblePoints[0].x, visiblePoints[0].y);
+      for (let i = 1; i < visiblePoints.length; i += 1) {
+        ctx.lineTo(visiblePoints[i].x, visiblePoints[i].y);
       }
       ctx.lineWidth = Math.max(3, Math.round(tileSize * 0.065));
       ctx.strokeStyle = "#6ee7b7";
@@ -800,10 +865,11 @@
 
       // Node markers on each step of the memorized path
       const dotR = Math.max(4, Math.min(9, tileSize * 0.13));
-      points.forEach((pt, idx) => {
+      visiblePoints.forEach((pt, idx) => {
         ctx.beginPath();
         ctx.arc(pt.x, pt.y, dotR, 0, Math.PI * 2);
-        ctx.fillStyle = idx === points.length - 1 ? "#fbbf24" : "#a7f3d0";
+        const isGoal = idx === visiblePoints.length - 1 && visiblePoints.length === points.length;
+        ctx.fillStyle = isGoal ? "#fbbf24" : "#a7f3d0";
         ctx.fill();
         ctx.lineWidth = 1.5;
         ctx.strokeStyle = "#064e3b";
@@ -841,7 +907,8 @@
         borderColor = "#34d399";
         borderWidth = tile.state === TILE_STATES.VISITED ? 2.2 : 1.8;
         accentPip = "#6ee7b7";
-        glowColor = "rgba(52, 211, 153, 0.32)";
+        const safePulse = 0.5 + 0.5 * Math.sin(((flags.timeMs || 0) / 1000) * 4.2);
+        glowColor = `rgba(52, 211, 153, ${(0.36 + safePulse * 0.16).toFixed(3)})`;
       } else if (isRevealedOrActive && tile.type === TILE_TYPES.TRAP) {
         const pulse = 0.5 + 0.5 * Math.sin(((flags.timeMs || 0) / 1000) * 6.5);
         topColor = "#b91c1c";
@@ -873,7 +940,12 @@
       // Tile drop shadow / state glow
       ctx.save();
       ctx.shadowColor = glowColor;
-      ctx.shadowBlur = isRevealedOrActive ? 14 : 8;
+      ctx.shadowBlur =
+        isRevealedOrActive && tile.type === TILE_TYPES.SAFE
+          ? 16 + 3 * (0.5 + 0.5 * Math.sin(((flags.timeMs || 0) / 1000) * 4.2))
+          : isRevealedOrActive
+            ? 14
+            : 8;
       ctx.shadowOffsetY = 3;
       traceRoundedRect(ctx, x, y, size, size, radius);
       const tileGrad = ctx.createLinearGradient(x, y, x, y + size);
@@ -965,15 +1037,23 @@
 
       ctx.save();
       if (isRevealedOrActive && tile.type === TILE_TYPES.TRAP) {
-        ctx.strokeStyle = accentPip;
-        ctx.lineWidth = Math.max(2.2, size * 0.065);
-        ctx.lineCap = "round";
-        ctx.beginPath();
-        ctx.moveTo(cx - emblemR, cy - emblemR);
-        ctx.lineTo(cx + emblemR, cy + emblemR);
-        ctx.moveTo(cx + emblemR, cy - emblemR);
-        ctx.lineTo(cx - emblemR, cy + emblemR);
-        ctx.stroke();
+        if (tile.state === TILE_STATES.TRIGGERED) {
+          ctx.fillStyle = "#fff1f2";
+          ctx.font = `800 ${Math.max(14, Math.round(size * 0.44))}px "Inter", "Segoe UI", system-ui, sans-serif`;
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText("!", cx, cy);
+        } else {
+          ctx.strokeStyle = accentPip;
+          ctx.lineWidth = Math.max(2.2, size * 0.065);
+          ctx.lineCap = "round";
+          ctx.beginPath();
+          ctx.moveTo(cx - emblemR, cy - emblemR);
+          ctx.lineTo(cx + emblemR, cy + emblemR);
+          ctx.moveTo(cx + emblemR, cy - emblemR);
+          ctx.lineTo(cx - emblemR, cy + emblemR);
+          ctx.stroke();
+        }
       } else if (isRevealedOrActive && tile.type === TILE_TYPES.SAFE) {
         if (tile.state === TILE_STATES.VISITED) {
           if (!flags.isCurrent) {
@@ -1030,6 +1110,26 @@
         ctx.fill();
       }
       ctx.restore();
+
+      if (flags.feedbackOutcome) {
+        const isTrap = flags.feedbackOutcome === "trap";
+        const feedbackDuration = isTrap ? 700 : 520;
+        const feedbackProgress = Math.min(1, flags.feedbackElapsedMs / feedbackDuration);
+        const feedbackAlpha = 1 - feedbackProgress;
+        const feedbackRadius = size * (0.2 + feedbackProgress * 0.62);
+        ctx.save();
+        ctx.globalAlpha = feedbackAlpha;
+        ctx.strokeStyle = isTrap
+          ? "#fb7185"
+          : flags.feedbackOutcome === "goal"
+            ? "#fbbf24"
+            : "#6ee7b7";
+        ctx.lineWidth = Math.max(2, size * 0.055 * feedbackAlpha);
+        ctx.beginPath();
+        ctx.arc(cx, cy, feedbackRadius, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
     }
   }
 
