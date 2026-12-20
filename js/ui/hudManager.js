@@ -151,6 +151,95 @@
       this._sidebarButtons = new Map();
       this._levelCards = new Map();
       this.activeLevelId = null;
+      this._initialScreenShown = false;
+      this._screenTransitionTimer = null;
+      this._loadingHideTimer = null;
+      this._loadingStartedAt = 0;
+      this._loadingVisible = false;
+      this.elements.screenLoader = document.getElementById("screen-loader");
+      this.elements.screenLoaderMessage = document.getElementById("screen-loader-message");
+    }
+
+    get isBusy() {
+      return this._screenTransitionTimer !== null || this._loadingVisible;
+    }
+
+    _refreshInteractionLock() {
+      document.body.classList.toggle("screen-transitioning", this.isBusy);
+      document.body.setAttribute("aria-busy", String(this.isBusy));
+    }
+
+    _animateScreenEntrance(screen) {
+      if (!screen) return;
+      if (!this._initialScreenShown) {
+        this._initialScreenShown = true;
+        return;
+      }
+
+      const reducedMotion =
+        document.body.classList.contains("animations-disabled") ||
+        (typeof global.matchMedia === "function" &&
+          global.matchMedia("(prefers-reduced-motion: reduce)").matches);
+      if (reducedMotion) return;
+
+      [
+        this.elements.mainMenu,
+        this.elements.settingsScreen,
+        this.elements.howToPlayScreen,
+        this.elements.levelSelectScreen,
+        this.elements.gameScreen,
+      ].forEach((item) => {
+        if (item) item.classList.remove("screen-entering");
+      });
+
+      void screen.offsetWidth;
+      screen.classList.add("screen-entering");
+      if (this._screenTransitionTimer !== null) {
+        global.clearTimeout(this._screenTransitionTimer);
+      }
+      this._screenTransitionTimer = global.setTimeout(() => {
+        screen.classList.remove("screen-entering");
+        this._screenTransitionTimer = null;
+        this._refreshInteractionLock();
+      }, 500);
+      this._refreshInteractionLock();
+    }
+
+    showLoading(message = "Preparing your level…") {
+      if (this._loadingHideTimer !== null) {
+        global.clearTimeout(this._loadingHideTimer);
+        this._loadingHideTimer = null;
+      }
+      if (!this._loadingVisible) {
+        this._loadingStartedAt = Date.now();
+      }
+      this._loadingVisible = true;
+      if (this.elements.screenLoader) {
+        this.elements.screenLoader.classList.remove("is-hidden");
+        this.elements.screenLoader.setAttribute("aria-hidden", "false");
+      }
+      if (this.elements.screenLoaderMessage) {
+        this.elements.screenLoaderMessage.textContent = message;
+      }
+      this._refreshInteractionLock();
+    }
+
+    hideLoading() {
+      if (!this._loadingVisible || this._loadingHideTimer !== null) return;
+      const minimumDisplayMs = 280;
+      const remainingMs = Math.max(
+        0,
+        minimumDisplayMs - (Date.now() - this._loadingStartedAt)
+      );
+      this._loadingHideTimer = global.setTimeout(() => {
+        this._loadingHideTimer = null;
+        this._loadingVisible = false;
+        if (this.elements.screenLoader) {
+          this.elements.screenLoader.classList.add("is-hidden");
+          this.elements.screenLoader.setAttribute("aria-hidden", "true");
+        }
+        this._refreshInteractionLock();
+      }, remainingMs);
     }
 
     /**
@@ -756,6 +845,7 @@
         this.elements.gameScreen.classList.add("is-hidden");
         this.elements.gameScreen.setAttribute("aria-hidden", "true");
       }
+      this._animateScreenEntrance(this.elements.mainMenu);
     }
 
     /**
@@ -782,6 +872,7 @@
         this.elements.settingsScreen.classList.remove("is-hidden");
         this.elements.settingsScreen.setAttribute("aria-hidden", "false");
       }
+      this._animateScreenEntrance(this.elements.settingsScreen);
     }
 
     /**
@@ -808,6 +899,7 @@
         this.elements.howToPlayScreen.classList.remove("is-hidden");
         this.elements.howToPlayScreen.setAttribute("aria-hidden", "false");
       }
+      this._animateScreenEntrance(this.elements.howToPlayScreen);
     }
 
     /**
@@ -834,6 +926,7 @@
         this.elements.levelSelectScreen.classList.remove("is-hidden");
         this.elements.levelSelectScreen.setAttribute("aria-hidden", "false");
       }
+      this._animateScreenEntrance(this.elements.levelSelectScreen);
     }
 
     /**
@@ -860,6 +953,7 @@
         this.elements.gameScreen.classList.remove("is-hidden");
         this.elements.gameScreen.setAttribute("aria-hidden", "false");
       }
+      this._animateScreenEntrance(this.elements.gameScreen);
     }
 
     /**

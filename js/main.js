@@ -216,7 +216,11 @@
     }
 
     openSettingsScreen() {
-      if (this.currentScreen !== "menu" || !this.hudManager) {
+      if (
+        this.currentScreen !== "menu" ||
+        !this.hudManager ||
+        this.hudManager.isBusy
+      ) {
         return;
       }
       this._syncSettingsControls();
@@ -283,7 +287,11 @@
         // Prevent arrow keys from scrolling the page while on the Game Screen.
         event.preventDefault();
 
-        if (this.isPaused || event.repeat) {
+        if (
+          this.isPaused ||
+          event.repeat ||
+          (this.hudManager && this.hudManager.isBusy)
+        ) {
           return;
         }
 
@@ -314,6 +322,7 @@
       if (
         this.currentScreen !== "game" ||
         this.isPaused ||
+        (this.hudManager && this.hudManager.isBusy) ||
         !this.renderer ||
         !this.previewController
       ) {
@@ -801,10 +810,14 @@
      * sizes the canvas, and starts the memory preview + 3, 2, 1 countdown.
      */
     openGameScreen() {
-      if (this.currentScreen === "game") {
+      if (
+        this.currentScreen === "game" ||
+        (this.hudManager && this.hudManager.isBusy)
+      ) {
         return;
       }
 
+      this.hudManager.showLoading();
       this._clearPauseState();
       this._clearOutcomeTimer();
       this._celebrationStartMs = null;
@@ -836,6 +849,7 @@
         } else {
           this._startRenderLoop();
         }
+        this.hudManager.hideLoading();
       });
     }
 
@@ -843,6 +857,9 @@
      * Returns from the Game Screen back to the Main Menu and stops pending timers.
      */
     openMenuScreen() {
+      if (this.hudManager && this.hudManager.isBusy) {
+        return;
+      }
       this._clearPauseState();
       this._clearOutcomeTimer();
       this._celebrationStartMs = null;
@@ -869,6 +886,9 @@
      * Opens Level Selection and pauses any active gameplay systems.
      */
     openLevelSelectScreen() {
+      if (this.hudManager && this.hudManager.isBusy) {
+        return;
+      }
       this._clearPauseState();
       this._clearOutcomeTimer();
       this._celebrationStartMs = null;
@@ -901,6 +921,13 @@
       if (!this.progressionManager.isUnlocked(levelId)) {
         return false;
       }
+      if (this.hudManager && this.hudManager.isBusy) {
+        return false;
+      }
+      const preparingInGame = this.currentScreen === "game";
+      if (preparingInGame) {
+        this.hudManager.showLoading("Preparing the next level…");
+      }
 
       this._pinnedHint = null;
       this._clearPauseState();
@@ -929,6 +956,7 @@
       if (this.currentScreen === "game") {
         this.blockerSystem.start(performance.now());
         this.previewController.start(this.boardGrid);
+        this.hudManager.hideLoading();
       }
       return true;
     }
@@ -955,6 +983,13 @@
      * and runs its preview + countdown.
      */
     restartLevel() {
+      if (this.hudManager && this.hudManager.isBusy) {
+        return;
+      }
+      const preparingInGame = this.currentScreen === "game";
+      if (preparingInGame) {
+        this.hudManager.showLoading("Preparing your level…");
+      }
       this._pinnedHint = null;
       this._clearPauseState();
       this._clearOutcomeTimer();
@@ -981,6 +1016,7 @@
       if (this.currentScreen === "game") {
         this.blockerSystem.start(performance.now());
         this.previewController.start(this.boardGrid);
+        this.hudManager.hideLoading();
       }
     }
 
