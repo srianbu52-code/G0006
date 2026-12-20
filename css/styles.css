@@ -1582,6 +1582,29 @@ body {
   border-color: rgba(103, 232, 249, 0.78);
 }
 
+.btn-hint {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: var(--button-min-height);
+  color: #d1fae5;
+  background: linear-gradient(150deg, rgba(6, 95, 70, 0.94), rgba(6, 78, 59, 0.96));
+  border-color: rgba(52, 211, 153, 0.42);
+  border-radius: var(--button-radius);
+  box-shadow: 0 6px 16px -10px rgba(52, 211, 153, 0.76);
+}
+
+.btn-hint:hover {
+  background: linear-gradient(150deg, rgba(5, 150, 105, 0.86), rgba(6, 95, 70, 0.98));
+  border-color: rgba(110, 231, 183, 0.78);
+}
+
+.btn-hint:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
 .brand {
   display: flex;
   align-items: center;

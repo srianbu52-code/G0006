@@ -44,6 +44,7 @@
      *   onShowLevelSelect?: () => void,
      *   onPause?: () => void,
      *   onResume?: () => void,
+     *   onRequestHint?: () => void,
      *   onRestartLevel?: () => void,
      *   onContinueNextLevel?: () => void,
      *   onResetProgress?: () => void
@@ -59,6 +60,7 @@
       this.onShowLevelSelect = options.onShowLevelSelect;
       this.onPause = options.onPause;
       this.onResume = options.onResume;
+      this.onRequestHint = options.onRequestHint;
       this.onRestartLevel = options.onRestartLevel;
       this.onContinueNextLevel = options.onContinueNextLevel;
       this.onResetProgress = options.onResetProgress;
@@ -84,6 +86,7 @@
         btnRestartLevel: document.getElementById("btn-restart-level"),
         btnGameLevels: document.getElementById("btn-game-levels"),
         btnPause: document.getElementById("btn-pause"),
+        btnHint: document.getElementById("btn-hint"),
         pauseOverlay: document.getElementById("pause-overlay"),
         btnResume: document.getElementById("btn-resume"),
         btnPauseRestart: document.getElementById("btn-pause-restart"),
@@ -617,6 +620,14 @@
         this.elements.btnPause.addEventListener("click", () => {
           if (typeof this.onPause === "function") {
             this.onPause();
+          }
+        });
+      }
+
+      if (this.elements.btnHint) {
+        this.elements.btnHint.addEventListener("click", () => {
+          if (typeof this.onRequestHint === "function") {
+            this.onRequestHint();
           }
         });
       }
@@ -1267,19 +1278,50 @@
       this.elements.tutorialBanner.classList.toggle("is-blocker", isBlocker);
       this.elements.tutorialBanner.classList.toggle("is-timer", isTimer);
       this.elements.tutorialBanner.classList.toggle("is-finale", isFinale);
-      this.elements.tutorialBanner.setAttribute("aria-hidden", visible ? "false" : "true");
+      const ariaHidden = visible ? "false" : "true";
+      if (this.elements.tutorialBanner.getAttribute("aria-hidden") !== ariaHidden) {
+        this.elements.tutorialBanner.setAttribute("aria-hidden", ariaHidden);
+      }
 
       if (this.elements.tutorialPill) {
         this.elements.tutorialPill.classList.toggle("is-blocker", isBlocker);
         this.elements.tutorialPill.classList.toggle("is-timer", isTimer);
         this.elements.tutorialPill.classList.toggle("is-finale", isFinale);
-        this.elements.tutorialPill.textContent =
+        const badge =
           options.badge ||
           (isFinale ? "Finale" : isBlocker ? "Blockers" : isTimer ? "Timed" : "Tutorial");
+        if (this.elements.tutorialPill.textContent !== badge) {
+          this.elements.tutorialPill.textContent = badge;
+        }
       }
 
-      if (visible && message && this.elements.tutorialText) {
+      if (
+        visible &&
+        message &&
+        this.elements.tutorialText &&
+        this.elements.tutorialText.textContent !== message
+      ) {
         this.elements.tutorialText.textContent = message;
+      }
+    }
+
+    /**
+     * Controls whether a player can request a gameplay hint.
+     * @param {boolean} visible
+     */
+    setHintButtonVisible(visible) {
+      if (!this.elements.btnHint) return;
+      const hidden = this.elements.btnHint.classList.contains("is-hidden");
+      const shouldBeHidden = !visible;
+      if (hidden !== shouldBeHidden) {
+        this.elements.btnHint.classList.toggle("is-hidden", !visible);
+      }
+      const ariaHidden = visible ? "false" : "true";
+      if (this.elements.btnHint.getAttribute("aria-hidden") !== ariaHidden) {
+        this.elements.btnHint.setAttribute("aria-hidden", ariaHidden);
+      }
+      if (this.elements.btnHint.disabled !== shouldBeHidden) {
+        this.elements.btnHint.disabled = !visible;
       }
     }
   }

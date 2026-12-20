@@ -20,9 +20,6 @@
       this.progressionManager = new TileMemory.ProgressionManager({
         totalLevels: TileMemory.LEVELS.length,
       });
-      this.isTutorialFirstAttempt =
-        this.progressionManager.highestUnlockedLevel === 1 &&
-        !this.progressionManager.isCompleted(1);
       this.activeLevel = TileMemory.getLevelById(1);
       this.tileGenerator = new TileMemory.TileGenerator();
       this.blockerSystem = new TileMemory.BlockerSystem();
@@ -44,6 +41,7 @@
       this._outcomeTimerId = null;
       this._celebrationStartMs = null;
       this._tileFeedback = null;
+      this._pinnedHint = null;
       this._completionScored = false;
 
       this.canvasManager = null;
@@ -85,7 +83,6 @@
      */
     resetProgression() {
       this.progressionManager.resetProgress();
-      this.isTutorialFirstAttempt = true;
       this.selectLevel(1);
       if (this.hudManager) {
         this.hudManager.updateProgressionState(this.progressionManager);
@@ -130,6 +127,7 @@
         onShowLevelSelect: () => this.openLevelSelectScreen(),
         onPause: () => this.pauseGame(),
         onResume: () => this.resumeGame(),
+        onRequestHint: () => this._showGameplayHint(),
         onRestartLevel: () => this.restartLevel(),
         onContinueNextLevel: () => this.continueToNextLevel(),
         onResetProgress: () => this.resetProgression(),
@@ -540,10 +538,6 @@
         this.hudManager.elements.hudScore.textContent = String(this.tileInteraction.score);
       }
 
-      if (this.activeLevel.isTutorial) {
-        this.isTutorialFirstAttempt = false;
-      }
-
       this.progressionManager.completeLevel(
         this.activeLevel.id,
         this.tileInteraction.score,
@@ -796,6 +790,7 @@
      * Starts the blocker patrol, memory preview, and game animation loop.
      */
     _startLevelFlow() {
+      this._pinnedHint = null;
       this.blockerSystem.start(performance.now());
       this.previewController.start(this.boardGrid);
       this._startRenderLoop();
@@ -907,6 +902,7 @@
         return false;
       }
 
+      this._pinnedHint = null;
       this._clearPauseState();
       this._clearOutcomeTimer();
       this._celebrationStartMs = null;
@@ -959,6 +955,7 @@
      * and runs its preview + countdown.
      */
     restartLevel() {
+      this._pinnedHint = null;
       this._clearPauseState();
       this._clearOutcomeTimer();
       this._celebrationStartMs = null;
@@ -1016,25 +1013,124 @@
     }
 
     /**
-     * Displays step-by-step beginner instructions during the Level 1 tutorial
-     * and explains predictable moving blockers on levels that feature them.
+     * Shows non-spoiling advice for the current level phase without changing game state.
+     */
+    _showGameplayHint() {
+      if (
+        !this.hudManager ||
+        !this.settingsManager.get("showTutorialHints") ||
+        this.currentScreen !== "game" ||
+        this.isPaused
+      ) {
+        return;
+      }
+
+      const { GAME_PHASES, ATTEMPT_STATUS } = TileMemory;
+      const phase = this.previewController && this.previewController.phase;
+      const canShowDuringPhase =
+        phase === GAME_PHASES.PREVIEW ||
+        phase === GAME_PHASES.COUNTDOWN ||
+        phase === GAME_PHASES.ACTIVE;
+      const isFinishedAttempt = [
+        ATTEMPT_STATUS.TRAPPED,
+        ATTEMPT_STATUS.TIMED_OUT,
+        ATTEMPT_STATUS.COMPLETED,
+      ].includes(this.tileInteraction.status);
+      if (!canShowDuringPhase || isFinishedAttempt) return;
+
+      let message;
+      let variant = "tutorial";
+      if (phase === GAME_PHASES.PREVIEW) {
+        message = this.activeLevel.id === 2
+          ? "Remember the turns on the route to GOAL; hidden traps and blockers need care."
+          : "Watch the route from START to GOAL. Notice its turns and remember it in short sections.";
+        if (this.activeLevel.id === 2) variant = "blocker";
+      } else if (phase === GAME_PHASES.COUNTDOWN) {
+        message = this.activeLevel.id === 2
+          ? "Recall the next turn and watch the blockers; move only when your next tile is clear."
+          : "Replay the route in your mind, then choose one adjacent tile at a time.";
+        if (this.activeLevel.id === 2) variant = "blocker";
+      } else if (this.activeLevel.id === 1) {
+        message = this.tileInteraction.moves === 0
+          ? "Start with one adjacent step you remember from the preview; avoid guessing."
+          : "Pause at each safe tile and recall the next turn from the preview.";
+      } else if (this.activeLevel.id === 2) {
+        message = this.tileInteraction.moves === 0
+          ? "Take one remembered adjacent step when clear; avoid guessing where traps may hide."
+          : "Think in route sections; avoid guessing at turns and wait for blockers to clear.";
+        variant = "blocker";
+      } else if (this.activeLevel.blockerCount > 0) {
+        message = "Take your time: wait until the next tile is clear, then follow the route you remember.";
+        variant = "blocker";
+      } else if (typeof this.activeLevel.timeLimitSec === "number") {
+        message = "Stay calm and move one adjacent step at a time using the route you memorized.";
+        variant = "timer";
+      } else {
+        message = "Recall the route a section at a time and only move to an adjacent tile.";
+      }
+
+      this.hudManager.updateTutorialHint(true, message, {
+        badge: "Hint",
+        variant,
+      });
+      this._pinnedHint = {
+        levelId: this.activeLevel.id,
+        phase,
+        moves: this.tileInteraction.moves,
+        message,
+        variant,
+      };
+    }
+
+    /**
+     * Keeps phase- and level-specific gameplay guidance synchronized with current state.
      * @param {string} phase
      * @param {{ outcome?: string }} [result]
      */
     _syncTutorialHint(phase, result) {
       if (!this.hudManager) return;
-      if (!this.settingsManager.get("showTutorialHints")) {
+      const { GAME_PHASES } = TileMemory;
+      const hintsEnabled = this.settingsManager.get("showTutorialHints");
+      const phaseAllowsHint =
+        phase === GAME_PHASES.PREVIEW ||
+        phase === GAME_PHASES.COUNTDOWN ||
+        phase === GAME_PHASES.ACTIVE;
+      const attemptIsAvailable = ![
+        TileMemory.ATTEMPT_STATUS.TRAPPED,
+        TileMemory.ATTEMPT_STATUS.TIMED_OUT,
+        TileMemory.ATTEMPT_STATUS.COMPLETED,
+      ].includes(this.tileInteraction.status);
+      this.hudManager.setHintButtonVisible(
+        hintsEnabled && phaseAllowsHint && attemptIsAvailable
+      );
+
+      if (!hintsEnabled) {
+        this._pinnedHint = null;
         this.hudManager.updateTutorialHint(false);
         return;
       }
 
-      const { GAME_PHASES } = TileMemory;
+      if (this._pinnedHint) {
+        const hintIsCurrent =
+          this._pinnedHint.levelId === this.activeLevel.id &&
+          this._pinnedHint.phase === phase &&
+          this._pinnedHint.moves === this.tileInteraction.moves;
+        if (hintIsCurrent) {
+          this.hudManager.updateTutorialHint(true, this._pinnedHint.message, {
+            badge: "Hint",
+            variant: this._pinnedHint.variant,
+          });
+          return;
+        }
+        this._pinnedHint = null;
+      }
+
       const hasBlockers = (this.activeLevel.blockerCount || 0) > 0;
       const isTimedIntro = this.activeLevel.id === 3 && typeof this.activeLevel.timeLimitSec === "number";
       const isFinalStage = Boolean(this.activeLevel.isFinalStage);
-      const showTutorial = Boolean(this.activeLevel.isTutorial && this.isTutorialFirstAttempt);
+      const isEarlyLevel = this.activeLevel.id <= 2;
 
-      if (!showTutorial && !hasBlockers && !isTimedIntro && !isFinalStage) {
+      if (!isEarlyLevel && !hasBlockers && !isTimedIntro && !isFinalStage) {
         this.hudManager.updateTutorialHint(false);
         return;
       }
@@ -1093,6 +1189,26 @@
         return;
       }
 
+      if (this.activeLevel.id === 2) {
+        let levelTwoMessage = "Remember the turns on the route to GOAL; hidden traps and blockers need care.";
+        if (result && result.outcome === "trap") {
+          levelTwoMessage = "That was a hidden trap. On retry, focus on where the route became uncertain and watch blocker timing.";
+        } else if (result && result.outcome === "goal") {
+          levelTwoMessage = "Great memory and timing! You followed the route to the destination.";
+        } else if (phase === GAME_PHASES.COUNTDOWN) {
+          levelTwoMessage = "Recall the next turn, beware hidden traps, and wait for a clear tile.";
+        } else if (phase === GAME_PHASES.ACTIVE) {
+          levelTwoMessage = this.tileInteraction.moves === 0
+            ? "Take one remembered adjacent step when clear; pause before guessing at a turn."
+            : "Think in route sections; hidden traps reward careful memory, not guesses.";
+        }
+        this.hudManager.updateTutorialHint(true, levelTwoMessage, {
+          badge: "Level 2",
+          variant: "blocker",
+        });
+        return;
+      }
+
       if (hasBlockers) {
         let blockerMsg =
           "Orange blockers patrol back and forth predictably. Wait for a tile to clear before stepping!";
@@ -1127,10 +1243,10 @@
       } else if (phase === GAME_PHASES.ACTIVE) {
         if (this.tileInteraction.moves === 0) {
           message =
-            "Step 2: Click a glowing adjacent tile or press Arrow Keys (↑ ↓ ← →) to step toward GOAL.";
+            "Step 2: Choose one adjacent tile at a time using the route you memorized.";
         } else {
           message =
-            "Nice move! Keep stepping one tile at a time onto safe tiles to reach GOAL.";
+            "Nice move! Follow remembered safe steps to GOAL; unremembered tiles may hide traps.";
         }
       }
 
