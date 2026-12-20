@@ -71,6 +71,19 @@
         <span class="status-dot" id="menu-status-dot" aria-hidden="true"></span>
         <span id="menu-status-text">Level 1 Unlocked • Complete levels to unlock more</span>
       </footer>
+
+      <div class="audio-controls" role="group" aria-label="Audio settings">
+        <button class="audio-toggle" type="button" data-audio-toggle="music" aria-label="Background music" aria-pressed="true">
+          <span class="audio-toggle-icon" aria-hidden="true">♫</span>
+          <span>Music</span>
+          <span data-audio-state>On</span>
+        </button>
+        <button class="audio-toggle" type="button" data-audio-toggle="sfx" aria-label="Sound effects" aria-pressed="true">
+          <span class="audio-toggle-icon" aria-hidden="true">✦</span>
+          <span>SFX</span>
+          <span data-audio-state>On</span>
+        </button>
+      </div>
     </section>
   </main>
 
@@ -199,6 +212,18 @@
 
       <footer class="howto-footer">
         <p><span aria-hidden="true">💡</span> Start with Level 1 to practice, and pause any time. Earn 100 points per safe tile and 250 at GOAL. Clean, efficient routes, remaining time and Level 5 add bonuses; traps cost 100 points. Up to 3 stars reward clean, efficient finishes.</p>
+        <div class="audio-controls" role="group" aria-label="Audio settings">
+          <button class="audio-toggle" type="button" data-audio-toggle="music" aria-label="Background music" aria-pressed="true">
+            <span class="audio-toggle-icon" aria-hidden="true">♫</span>
+            <span>Music</span>
+            <span data-audio-state>On</span>
+          </button>
+          <button class="audio-toggle" type="button" data-audio-toggle="sfx" aria-label="Sound effects" aria-pressed="true">
+            <span class="audio-toggle-icon" aria-hidden="true">✦</span>
+            <span>SFX</span>
+            <span data-audio-state>On</span>
+          </button>
+        </div>
         <div class="howto-actions">
           <button type="button" class="btn btn-secondary" id="btn-howto-back-bottom">Back to Menu</button>
           <button type="button" class="btn btn-success howto-play-button" id="btn-howto-play">
@@ -244,6 +269,18 @@
 
       <footer class="level-select-footer">
         <span>Every journey starts with one tile.</span>
+        <div class="audio-controls" role="group" aria-label="Audio settings">
+          <button class="audio-toggle" type="button" data-audio-toggle="music" aria-label="Background music" aria-pressed="true">
+            <span class="audio-toggle-icon" aria-hidden="true">♫</span>
+            <span>Music</span>
+            <span data-audio-state>On</span>
+          </button>
+          <button class="audio-toggle" type="button" data-audio-toggle="sfx" aria-label="Sound effects" aria-pressed="true">
+            <span class="audio-toggle-icon" aria-hidden="true">✦</span>
+            <span>SFX</span>
+            <span data-audio-state>On</span>
+          </button>
+        </div>
         <button type="button" class="btn btn-subtle" id="btn-reset-progress">Reset Progress</button>
       </footer>
     </section>
@@ -335,6 +372,18 @@
           <div class="preview-progress-track is-hidden" id="preview-progress-track" aria-hidden="true">
             <div class="preview-progress-fill" id="preview-progress-fill"></div>
           </div>
+        </div>
+        <div class="audio-controls hud-audio-controls" role="group" aria-label="Audio settings">
+          <button class="audio-toggle" type="button" data-audio-toggle="music" aria-label="Background music" aria-pressed="true">
+            <span class="audio-toggle-icon" aria-hidden="true">♫</span>
+            <span>Music</span>
+            <span data-audio-state>On</span>
+          </button>
+          <button class="audio-toggle" type="button" data-audio-toggle="sfx" aria-label="Sound effects" aria-pressed="true">
+            <span class="audio-toggle-icon" aria-hidden="true">✦</span>
+            <span>SFX</span>
+            <span data-audio-state>On</span>
+          </button>
         </div>
       </section>
     </header>
@@ -508,6 +557,7 @@
   <script defer src="js/core/tileInteraction.js"></script>
   <script defer src="js/core/playerCharacter.js"></script>
   <script defer src="js/core/renderer.js"></script>
+  <script defer src="js/core/audioManager.js"></script>
   <script defer src="js/ui/hudManager.js"></script>
   <script defer src="js/main.js"></script>
 </body>

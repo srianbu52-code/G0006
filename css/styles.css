@@ -272,6 +272,7 @@ body {
 
 .menu-btn:focus-visible,
 .btn:focus-visible,
+.audio-toggle:focus-visible,
 .level-item:focus-visible,
 .modal-close:focus-visible,
 .modal-level-card:focus-visible,
@@ -384,6 +385,93 @@ body {
   gap: 8px;
   font-size: 0.76rem;
   color: var(--text-muted);
+}
+
+.audio-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.audio-toggle {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: var(--button-min-height);
+  padding: 8px 11px;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  border-radius: 12px;
+  background: linear-gradient(145deg, rgba(38, 51, 79, 0.98), rgba(24, 35, 57, 0.98));
+  color: #dbeafe;
+  font-family: inherit;
+  font-size: 0.76rem;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    transform 0.16s ease,
+    color 0.18s ease,
+    background 0.18s ease,
+    border-color 0.18s ease,
+    box-shadow 0.18s ease,
+    filter 0.18s ease;
+}
+
+.audio-toggle[aria-pressed="true"] {
+  border-color: rgba(52, 211, 153, 0.4);
+  background: linear-gradient(145deg, rgba(13, 74, 70, 0.94), rgba(17, 54, 65, 0.98));
+  color: #d1fae5;
+  box-shadow: 0 6px 16px -12px rgba(52, 211, 153, 0.7);
+}
+
+.audio-toggle[aria-pressed="false"] {
+  color: #cbd5e1;
+}
+
+.audio-toggle:hover:not(:disabled) {
+  transform: translateY(-1px);
+  border-color: rgba(103, 232, 249, 0.65);
+  filter: brightness(1.08);
+}
+
+.audio-toggle:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.audio-toggle:disabled {
+  cursor: not-allowed;
+  opacity: 0.68;
+}
+
+.audio-toggle-icon {
+  color: #67e8f9;
+  font-size: 0.95rem;
+  line-height: 1;
+}
+
+.audio-toggle > [data-audio-state] {
+  padding: 2px 5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  color: inherit;
+  font-size: 0.65rem;
+}
+
+.menu-card > .audio-controls {
+  justify-content: center;
+  margin-top: 16px;
+}
+
+.howto-footer .audio-controls {
+  flex: 0 0 auto;
+}
+
+.hud-audio-controls {
+  justify-content: flex-end;
+  padding-top: 2px;
 }
 
 .status-dot {
@@ -2838,6 +2926,14 @@ body {
     grid-template-columns: auto minmax(0, 1fr);
   }
 
+  .howto-footer {
+    flex-wrap: wrap;
+  }
+
+  .howto-footer > p {
+    flex: 1 0 100%;
+  }
+
   .howto-level-badge {
     grid-column: 2;
     justify-self: start;
@@ -2913,6 +3009,10 @@ body {
     align-items: stretch;
     flex-direction: column;
     gap: 13px;
+  }
+
+  .howto-footer .audio-controls {
+    justify-content: center;
   }
 
   .howto-actions {
@@ -3029,6 +3129,10 @@ body {
 
   .hud-progress {
     padding: 10px;
+  }
+
+  .hud-audio-controls {
+    justify-content: center;
   }
 
   .hud-card {

@@ -30,6 +30,7 @@
       this.tileInteraction = new TileMemory.TileInteraction();
       this.playerCharacter = new TileMemory.PlayerCharacter();
       this.playerCharacter.placeAt(this.boardGrid.start.row, this.boardGrid.start.col);
+      this.audioManager = new TileMemory.AudioManager();
 
       this.currentScreen = "menu";
       this.isPaused = false;
@@ -145,6 +146,7 @@
 
       this._bindCanvasEvents(canvas);
       this._bindKeyboardEvents(canvas);
+      this.audioManager.init();
       this.hudManager.init(this.activeLevel, this.progressionManager);
       this.canvasManager.init();
     }
@@ -261,6 +263,14 @@
     _attemptMoveToTile(tile, canvas) {
       const nowMs = performance.now();
       const gameTimeMs = this._getGameTime(nowMs);
+      if (
+        tile &&
+        this.tileInteraction.status === TileMemory.ATTEMPT_STATUS.PLAYING &&
+        this.previewController &&
+        this.previewController.phase === TileMemory.GAME_PHASES.ACTIVE
+      ) {
+        this.audioManager.play("tileSelect");
+      }
       const isTileBlocked = Boolean(
         tile && this.blockerSystem && this.blockerSystem.isTileBlocked(tile.row, tile.col)
       );
@@ -305,9 +315,11 @@
       };
 
       if (result.outcome === "safe") {
+        this.audioManager.play("safeMove");
         this.playerCharacter.moveTo(result.tile.row, result.tile.col, gameTimeMs);
         this._syncTutorialHint(this.previewController.phase, result);
       } else if (result.outcome === "trap") {
+        this.audioManager.play("trap");
         this._syncTutorialHint(this.previewController.phase, result);
         this._handleTrapTriggered();
       } else if (result.outcome === "goal") {
@@ -340,6 +352,7 @@
       this._outcomeTimerId = global.setTimeout(() => {
         this._outcomeTimerId = null;
         if (this.currentScreen === "game") {
+          this.audioManager.play("gameOver");
           this.hudManager.showGameOverOverlay(stats, level, "trap");
         }
       }, 260);
@@ -370,6 +383,7 @@
       };
 
       if (this.currentScreen === "game") {
+        this.audioManager.play("gameOver");
         this.hudManager.showGameOverOverlay(stats, this.activeLevel, "timeout");
         this.render();
       }
@@ -455,6 +469,7 @@
       this._outcomeTimerId = global.setTimeout(() => {
         this._outcomeTimerId = null;
         if (this.currentScreen === "game") {
+          this.audioManager.play("levelComplete");
           this.hudManager.showVictoryOverlay(stats, level, isFinalLevel);
         }
       }, 320);
