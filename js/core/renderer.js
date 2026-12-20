@@ -3,6 +3,34 @@
 
   const TileMemory = (global.TileMemory = global.TileMemory || {});
 
+  const BACKDROP_PALETTES = Object.freeze({
+    1: Object.freeze({
+      top: "#10231f",
+      bottom: "#070d14",
+      dots: "rgba(110, 231, 183, 0.12)",
+    }),
+    2: Object.freeze({
+      top: "#0d1f2c",
+      bottom: "#070b15",
+      dots: "rgba(103, 232, 249, 0.12)",
+    }),
+    3: Object.freeze({
+      top: "#211b16",
+      bottom: "#0c0c14",
+      dots: "rgba(251, 191, 36, 0.12)",
+    }),
+    4: Object.freeze({
+      top: "#21170f",
+      bottom: "#0d0b12",
+      dots: "rgba(251, 146, 60, 0.12)",
+    }),
+    5: Object.freeze({
+      top: "#19152d",
+      bottom: "#080a17",
+      dots: "rgba(196, 181, 253, 0.14)",
+    }),
+  });
+
   /**
    * Traces a rounded rectangle path compatible across all Canvas 2D contexts.
    * @param {CanvasRenderingContext2D} ctx
@@ -144,7 +172,7 @@
     }
 
     /**
-     * Paints the ambient gradient backdrop, subtle dot grid, and Grandmaster finale glow.
+     * Paints the level palette, environmental details, and Grandmaster finale glow.
      * @param {number} width
      * @param {number} height
      * @param {object} level
@@ -153,10 +181,11 @@
     _drawBackground(width, height, level, timeMs = 0) {
       const ctx = this.ctx;
       const accentColor = level.accentColor || "#6366f1";
+      const palette = BACKDROP_PALETTES[level.id] || BACKDROP_PALETTES[1];
 
       const bgGrad = ctx.createLinearGradient(0, 0, 0, height);
-      bgGrad.addColorStop(0, level.isFinalStage ? "#151129" : "#0d1527");
-      bgGrad.addColorStop(1, "#070b14");
+      bgGrad.addColorStop(0, palette.top);
+      bgGrad.addColorStop(1, palette.bottom);
       ctx.fillStyle = bgGrad;
       ctx.fillRect(0, 0, width, height);
 
@@ -172,6 +201,8 @@
       glow.addColorStop(1, "rgba(7, 11, 20, 0)");
       ctx.fillStyle = glow;
       ctx.fillRect(0, 0, width, height);
+
+      this._drawLevelAtmosphere(width, height, level.id);
 
       if (level.isFinalStage) {
         const finalePulse = 0.5 + 0.5 * Math.sin((timeMs / 1000) * 2.2);
@@ -192,15 +223,169 @@
         ctx.fillRect(0, 0, width, height);
       }
 
-      ctx.fillStyle = level.isFinalStage
-        ? "rgba(251, 113, 133, 0.16)"
-        : "rgba(148, 163, 184, 0.13)";
+      ctx.fillStyle = palette.dots;
       const spacing = 28;
       for (let x = spacing; x < width; x += spacing) {
         for (let y = spacing; y < height; y += spacing) {
           ctx.fillRect(x - 0.75, y - 0.75, 1.5, 1.5);
         }
       }
+    }
+
+    /**
+     * Adds a restrained, static environmental motif behind the board for each level.
+     * @param {number} width
+     * @param {number} height
+     * @param {number} levelId
+     */
+    _drawLevelAtmosphere(width, height, levelId) {
+      const ctx = this.ctx;
+      ctx.save();
+      ctx.lineWidth = 1.25;
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+
+      if (levelId === 1) {
+        ctx.strokeStyle = "rgba(52, 211, 153, 0.2)";
+        const leafW = Math.max(7, Math.min(16, width * 0.024));
+        const leafH = Math.max(10, Math.min(22, height * 0.032));
+        for (let i = 0; i < 5; i += 1) {
+          const y = height * (0.14 + i * 0.18);
+          for (const side of [-1, 1]) {
+            const x = side < 0 ? width * 0.055 : width * 0.945;
+            const tilt = side * (i % 2 === 0 ? 0.45 : -0.45);
+            ctx.beginPath();
+            ctx.ellipse(x, y, leafW, leafH, tilt, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.moveTo(x - leafW * 0.55, y - leafH * 0.45);
+            ctx.lineTo(x + leafW * 0.55, y + leafH * 0.45);
+            ctx.stroke();
+          }
+        }
+      } else if (levelId === 2) {
+        ctx.strokeStyle = "rgba(34, 211, 238, 0.18)";
+        const waveCount = 5;
+        for (let i = 0; i < waveCount; i += 1) {
+          const y = height * 0.76 + i * Math.max(9, height * 0.025);
+          ctx.beginPath();
+          ctx.moveTo(0, y);
+          ctx.bezierCurveTo(width * 0.22, y - 18, width * 0.34, y + 18, width * 0.56, y);
+          ctx.bezierCurveTo(width * 0.76, y - 18, width * 0.84, y + 18, width, y);
+          ctx.stroke();
+        }
+        const radius = Math.min(width, height) * 0.16;
+        for (let i = 0; i < 4; i += 1) {
+          ctx.beginPath();
+          ctx.arc(
+            width * 0.94,
+            height * 0.2,
+            radius + i * 12,
+            Math.PI * 0.52,
+            Math.PI * 1.48
+          );
+          ctx.stroke();
+        }
+      } else if (levelId === 3) {
+        ctx.strokeStyle = "rgba(251, 191, 36, 0.18)";
+        const sunX = width * 0.9;
+        const sunY = height * 0.18;
+        const sunRadius = Math.max(14, Math.min(width, height) * 0.055);
+        ctx.beginPath();
+        ctx.arc(sunX, sunY, sunRadius, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(sunX, sunY, sunRadius * 1.45, 0, Math.PI * 2);
+        ctx.stroke();
+
+        for (let i = 0; i < 4; i += 1) {
+          const y = height * 0.78 + i * Math.max(10, height * 0.035);
+          ctx.beginPath();
+          ctx.moveTo(0, y);
+          ctx.lineTo(width * 0.22, y - height * 0.07);
+          ctx.lineTo(width * 0.48, y);
+          ctx.lineTo(width * 0.72, y - height * 0.045);
+          ctx.lineTo(width, y);
+          ctx.stroke();
+        }
+        ctx.beginPath();
+        ctx.moveTo(width * 0.045, height * 0.28);
+        ctx.lineTo(width * 0.1, height * 0.2);
+        ctx.lineTo(width * 0.155, height * 0.28);
+        ctx.closePath();
+        ctx.stroke();
+      } else if (levelId === 4) {
+        ctx.strokeStyle = "rgba(251, 146, 60, 0.17)";
+        const railY = [0.16, 0.34, 0.66, 0.84];
+        railY.forEach((position, index) => {
+          const y = height * position;
+          const direction = index % 2 === 0 ? 1 : -1;
+          const edgeX = direction > 0 ? 0 : width;
+          const turnX = width * (direction > 0 ? 0.12 : 0.88);
+          ctx.beginPath();
+          ctx.moveTo(edgeX, y);
+          ctx.lineTo(turnX, y);
+          ctx.lineTo(turnX, y + height * (index % 2 === 0 ? 0.08 : -0.08));
+          ctx.lineTo(
+            turnX + direction * width * 0.08,
+            y + height * (index % 2 === 0 ? 0.08 : -0.08)
+          );
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.arc(turnX, y, 2.5, 0, Math.PI * 2);
+          ctx.stroke();
+        });
+        const hexRadius = Math.max(5, Math.min(9, Math.min(width, height) * 0.022));
+        for (const x of [width * 0.08, width * 0.92]) {
+          for (const y of [height * 0.08, height * 0.92]) {
+            ctx.beginPath();
+            for (let i = 0; i < 6; i += 1) {
+              const angle = (i * Math.PI) / 3;
+              const px = x + Math.cos(angle) * hexRadius;
+              const py = y + Math.sin(angle) * hexRadius;
+              if (i === 0) ctx.moveTo(px, py);
+              else ctx.lineTo(px, py);
+            }
+            ctx.closePath();
+            ctx.stroke();
+          }
+        }
+      } else if (levelId === 5) {
+        ctx.fillStyle = "rgba(221, 214, 254, 0.42)";
+        for (let i = 0; i < 30; i += 1) {
+          const x = (((i * 73 + 19) % 101) / 101) * width;
+          const y = (((i * 47 + 31) % 97) / 97) * height;
+          const radius = i % 5 === 0 ? 1.7 : 1;
+          ctx.beginPath();
+          ctx.arc(x, y, radius, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.strokeStyle = "rgba(196, 181, 253, 0.16)";
+        ctx.beginPath();
+        ctx.ellipse(
+          width * 0.5,
+          height * 0.46,
+          width * 0.43,
+          height * 0.17,
+          -0.2,
+          0,
+          Math.PI * 2
+        );
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.ellipse(
+          width * 0.5,
+          height * 0.46,
+          width * 0.34,
+          height * 0.12,
+          0.2,
+          0,
+          Math.PI * 2
+        );
+        ctx.stroke();
+      }
+
+      ctx.restore();
     }
 
     /**
