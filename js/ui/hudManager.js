@@ -38,6 +38,7 @@
      *   levels: readonly object[],
      *   getLevelMetrics: (level: object) => { totalTiles: number, safeCount: number, trapCount: number },
      *   onLevelSelect: (levelId: number) => boolean|void,
+     *   onShowSettings?: () => void,
      *   onStartGame: () => void,
      *   onReturnToMenu: () => void,
      *   onShowLevelSelect?: () => void,
@@ -52,6 +53,7 @@
       this.levels = options.levels;
       this.getLevelMetrics = options.getLevelMetrics;
       this.onLevelSelect = options.onLevelSelect;
+      this.onShowSettings = options.onShowSettings;
       this.onStartGame = options.onStartGame;
       this.onReturnToMenu = options.onReturnToMenu;
       this.onShowLevelSelect = options.onShowLevelSelect;
@@ -65,6 +67,9 @@
 
       this.elements = {
         mainMenu: document.getElementById("main-menu"),
+        settingsScreen: document.getElementById("settings-screen"),
+        btnSettings: document.getElementById("btn-settings"),
+        btnSettingsBack: document.getElementById("btn-settings-back"),
         levelSelectScreen: document.getElementById("level-select-screen"),
         gameScreen: document.getElementById("game-screen"),
         btnPlay: document.getElementById("btn-play"),
@@ -528,6 +533,22 @@
         });
       }
 
+      if (this.elements.btnSettings) {
+        this.elements.btnSettings.addEventListener("click", () => {
+          if (typeof this.onShowSettings === "function") {
+            this.onShowSettings();
+          } else {
+            this.showSettingsScreen();
+          }
+        });
+      }
+
+      if (this.elements.btnSettingsBack) {
+        this.elements.btnSettingsBack.addEventListener("click", () => {
+          this.showMenuScreen();
+        });
+      }
+
       [this.elements.btnHowToPlayBack, this.elements.btnHowToPlayBackBottom].forEach((button) => {
         if (button) {
           button.addEventListener("click", () => {
@@ -685,8 +706,10 @@
       document.addEventListener("keydown", (event) => {
         if (
           event.key === "Escape" &&
-          this.elements.howToPlayScreen &&
-          !this.elements.howToPlayScreen.classList.contains("is-hidden")
+          ((this.elements.howToPlayScreen &&
+            !this.elements.howToPlayScreen.classList.contains("is-hidden")) ||
+            (this.elements.settingsScreen &&
+              !this.elements.settingsScreen.classList.contains("is-hidden")))
         ) {
           if (typeof this.onReturnToMenu === "function") {
             this.onReturnToMenu();
@@ -706,6 +729,10 @@
         this.elements.mainMenu.classList.remove("is-hidden");
         this.elements.mainMenu.setAttribute("aria-hidden", "false");
       }
+      if (this.elements.settingsScreen) {
+        this.elements.settingsScreen.classList.add("is-hidden");
+        this.elements.settingsScreen.setAttribute("aria-hidden", "true");
+      }
       if (this.elements.howToPlayScreen) {
         this.elements.howToPlayScreen.classList.add("is-hidden");
         this.elements.howToPlayScreen.setAttribute("aria-hidden", "true");
@@ -721,12 +748,42 @@
     }
 
     /**
+     * Shows the Settings screen and hides the other screens.
+     */
+    showSettingsScreen() {
+      if (this.elements.mainMenu) {
+        this.elements.mainMenu.classList.add("is-hidden");
+        this.elements.mainMenu.setAttribute("aria-hidden", "true");
+      }
+      if (this.elements.howToPlayScreen) {
+        this.elements.howToPlayScreen.classList.add("is-hidden");
+        this.elements.howToPlayScreen.setAttribute("aria-hidden", "true");
+      }
+      if (this.elements.levelSelectScreen) {
+        this.elements.levelSelectScreen.classList.add("is-hidden");
+        this.elements.levelSelectScreen.setAttribute("aria-hidden", "true");
+      }
+      if (this.elements.gameScreen) {
+        this.elements.gameScreen.classList.add("is-hidden");
+        this.elements.gameScreen.setAttribute("aria-hidden", "true");
+      }
+      if (this.elements.settingsScreen) {
+        this.elements.settingsScreen.classList.remove("is-hidden");
+        this.elements.settingsScreen.setAttribute("aria-hidden", "false");
+      }
+    }
+
+    /**
      * Shows the How to Play screen and hides the other screens.
      */
     showHowToPlayScreen() {
       if (this.elements.mainMenu) {
         this.elements.mainMenu.classList.add("is-hidden");
         this.elements.mainMenu.setAttribute("aria-hidden", "true");
+      }
+      if (this.elements.settingsScreen) {
+        this.elements.settingsScreen.classList.add("is-hidden");
+        this.elements.settingsScreen.setAttribute("aria-hidden", "true");
       }
       if (this.elements.levelSelectScreen) {
         this.elements.levelSelectScreen.classList.add("is-hidden");
@@ -754,6 +811,10 @@
         this.elements.howToPlayScreen.classList.add("is-hidden");
         this.elements.howToPlayScreen.setAttribute("aria-hidden", "true");
       }
+      if (this.elements.settingsScreen) {
+        this.elements.settingsScreen.classList.add("is-hidden");
+        this.elements.settingsScreen.setAttribute("aria-hidden", "true");
+      }
       if (this.elements.gameScreen) {
         this.elements.gameScreen.classList.add("is-hidden");
         this.elements.gameScreen.setAttribute("aria-hidden", "true");
@@ -771,6 +832,10 @@
       if (this.elements.mainMenu) {
         this.elements.mainMenu.classList.add("is-hidden");
         this.elements.mainMenu.setAttribute("aria-hidden", "true");
+      }
+      if (this.elements.settingsScreen) {
+        this.elements.settingsScreen.classList.add("is-hidden");
+        this.elements.settingsScreen.setAttribute("aria-hidden", "true");
       }
       if (this.elements.howToPlayScreen) {
         this.elements.howToPlayScreen.classList.add("is-hidden");

@@ -64,6 +64,14 @@
               <span class="menu-btn-sub">Rules &amp; Tips</span>
             </span>
           </button>
+
+          <button type="button" class="menu-btn menu-btn-secondary menu-btn-settings" id="btn-settings">
+            <span class="menu-btn-icon" aria-hidden="true">⚙</span>
+            <span class="menu-btn-content">
+              <span class="menu-btn-label">Settings</span>
+              <span class="menu-btn-sub">Audio &amp; Gameplay</span>
+            </span>
+          </button>
         </div>
       </nav>
 
@@ -84,6 +92,123 @@
           <span data-audio-state>On</span>
         </button>
       </div>
+    </section>
+  </main>
+
+  <!-- Settings Screen -->
+  <main class="settings-screen is-hidden" id="settings-screen" aria-label="Settings" aria-hidden="true">
+    <div class="menu-backdrop" aria-hidden="true">
+      <div class="glow-orb glow-orb-1"></div>
+      <div class="glow-orb glow-orb-2"></div>
+      <div class="bg-grid-pattern"></div>
+    </div>
+
+    <section class="settings-content">
+      <header class="settings-header">
+        <button type="button" class="btn btn-back" id="btn-settings-back">
+          <span aria-hidden="true">←</span>
+          <span>Back</span>
+        </button>
+        <div class="settings-heading">
+          <span class="menu-kicker">Make it yours</span>
+          <h1 class="menu-title">Settings</h1>
+          <p>Changes save automatically and apply to every level.</p>
+        </div>
+        <span class="settings-save-badge" role="status">Saved automatically</span>
+      </header>
+
+      <div class="settings-grid">
+        <section class="settings-group" aria-labelledby="settings-audio-title">
+          <div class="settings-group-heading">
+            <span class="settings-group-icon" aria-hidden="true">♫</span>
+            <div>
+              <h2 id="settings-audio-title">Audio</h2>
+              <p>Balance the game sounds to your liking.</p>
+            </div>
+          </div>
+
+          <div class="settings-toggle-row">
+            <div class="settings-toggle-copy">
+              <strong>Background music</strong>
+              <span>Soft puzzle ambience</span>
+            </div>
+            <label class="settings-switch" aria-label="Enable background music">
+              <input type="checkbox" data-setting="musicEnabled" />
+              <span aria-hidden="true"></span>
+            </label>
+          </div>
+          <label class="settings-volume">
+            <span class="settings-volume-heading">
+              <span>Music volume</span>
+              <output data-setting-output="musicVolume">45%</output>
+            </span>
+            <input class="settings-range" type="range" min="0" max="100" step="1" data-setting="musicVolume" aria-label="Music volume" />
+          </label>
+
+          <div class="settings-toggle-row">
+            <div class="settings-toggle-copy">
+              <strong>Sound effects</strong>
+              <span>Tiles, movement and results</span>
+            </div>
+            <label class="settings-switch" aria-label="Enable sound effects">
+              <input type="checkbox" data-setting="sfxEnabled" />
+              <span aria-hidden="true"></span>
+            </label>
+          </div>
+          <label class="settings-volume">
+            <span class="settings-volume-heading">
+              <span>Effects volume</span>
+              <output data-setting-output="sfxVolume">90%</output>
+            </span>
+            <input class="settings-range" type="range" min="0" max="100" step="1" data-setting="sfxVolume" aria-label="Sound effects volume" />
+          </label>
+
+          <label class="settings-volume settings-master-volume">
+            <span class="settings-volume-heading">
+              <span>Game volume</span>
+              <output data-setting-output="masterVolume">80%</output>
+            </span>
+            <input class="settings-range" type="range" min="0" max="100" step="1" data-setting="masterVolume" aria-label="Overall game volume" />
+            <span class="settings-helper">Overall volume for music and effects.</span>
+          </label>
+        </section>
+
+        <section class="settings-group" aria-labelledby="settings-gameplay-title">
+          <div class="settings-group-heading">
+            <span class="settings-group-icon" aria-hidden="true">✦</span>
+            <div>
+              <h2 id="settings-gameplay-title">Gameplay</h2>
+              <p>Choose how the game looks and guides you.</p>
+            </div>
+          </div>
+
+          <div class="settings-toggle-row">
+            <div class="settings-toggle-copy">
+              <strong>Animations</strong>
+              <span>Player movement, blockers and visual effects</span>
+            </div>
+            <label class="settings-switch" aria-label="Enable animations">
+              <input type="checkbox" data-setting="animationsEnabled" />
+              <span aria-hidden="true"></span>
+            </label>
+          </div>
+          <div class="settings-toggle-row">
+            <div class="settings-toggle-copy">
+              <strong>Tutorial hints</strong>
+              <span>Show tips during tutorials and special levels</span>
+            </div>
+            <label class="settings-switch" aria-label="Show tutorial hints">
+              <input type="checkbox" data-setting="showTutorialHints" />
+              <span aria-hidden="true"></span>
+            </label>
+          </div>
+        </section>
+      </div>
+
+      <footer class="settings-footer">
+        <span>Preferences are saved on this device.</span>
+        <button type="button" class="btn btn-secondary" id="btn-settings-reset">Restore defaults</button>
+      </footer>
     </section>
   </main>
 
@@ -557,6 +682,7 @@
   <script defer src="js/core/tileInteraction.js"></script>
   <script defer src="js/core/playerCharacter.js"></script>
   <script defer src="js/core/renderer.js"></script>
+  <script defer src="js/core/settingsManager.js"></script>
   <script defer src="js/core/audioManager.js"></script>
   <script defer src="js/ui/hudManager.js"></script>
   <script defer src="js/main.js"></script>

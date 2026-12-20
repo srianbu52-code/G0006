@@ -45,8 +45,23 @@
 
       this.blockers = [];
       this.active = false;
+      this.animationsEnabled = true;
       this._startTimeMs = 0;
       this._pausedAtMs = null;
+    }
+
+    setAnimationsEnabled(enabled) {
+      this.animationsEnabled = Boolean(enabled);
+      if (!this.animationsEnabled) {
+        for (const blocker of this.blockers) {
+          const current = blocker.sequence[blocker.stepIndex];
+          if (current) {
+            blocker.visualRow = current.row;
+            blocker.visualCol = current.col;
+          }
+          blocker.isSliding = false;
+        }
+      }
     }
 
     /**
@@ -363,7 +378,8 @@
         const targetTile = blocker.sequence[cycleSteps];
         const prevTile = blocker.sequence[prevSteps];
         const upcomingTile = blocker.sequence[nextSteps];
-        const isSliding = tickIndex > 0 && phaseMs < this.slideMs;
+        const isSliding =
+          this.animationsEnabled && tickIndex > 0 && phaseMs < this.slideMs;
         if (
           playerOccupies(targetTile) ||
           (isSliding && playerOccupies(prevTile))

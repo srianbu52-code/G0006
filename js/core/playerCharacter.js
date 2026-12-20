@@ -21,6 +21,19 @@
       this._moveDurationMs = 240;
       this._isMoving = false;
       this._landedAtMs = -Infinity;
+      this.animationsEnabled = true;
+    }
+
+    setAnimationsEnabled(enabled) {
+      this.animationsEnabled = Boolean(enabled);
+      if (!this.animationsEnabled) {
+        this.visualRow = this.row;
+        this.visualCol = this.col;
+        this._fromRow = this.row;
+        this._fromCol = this.col;
+        this._isMoving = false;
+        this._landedAtMs = -Infinity;
+      }
     }
 
     /**
@@ -73,6 +86,10 @@
       if (this._isMoving || (this.row === row && this.col === col)) {
         return false;
       }
+      if (!this.animationsEnabled) {
+        this.placeAt(row, col);
+        return true;
+      }
       this._fromRow = this.visualRow;
       this._fromCol = this.visualCol;
       this.row = row;
@@ -88,6 +105,12 @@
      * @param {number} [nowMs]
      */
     update(nowMs = performance.now()) {
+      if (!this.animationsEnabled) {
+        this.visualRow = this.row;
+        this.visualCol = this.col;
+        this._isMoving = false;
+        return;
+      }
       if (!this._isMoving) {
         this.visualRow = this.row;
         this.visualCol = this.col;
@@ -127,9 +150,11 @@
 
       // Gentle idle bobbing & subtle hop arc during movement
       const timeSec = timeMs / 1000;
-      const bobOffset = Math.sin(timeSec * 2.8) * (tileSize * 0.035);
+      const bobOffset = this.animationsEnabled
+        ? Math.sin(timeSec * 2.8) * (tileSize * 0.035)
+        : 0;
       let hopArc = 0;
-      if (this._isMoving) {
+      if (this.animationsEnabled && this._isMoving) {
         const t = Math.max(0, Math.min(1, (timeMs - this._moveStartTime) / this._moveDurationMs));
         hopArc = Math.sin(t * Math.PI) * (tileSize * 0.14);
       }
@@ -138,7 +163,9 @@
       const drawY = cy + bobOffset - hopArc;
       const landingElapsedMs = timeMs - this._landedAtMs;
       const landingProgress = Math.max(0, Math.min(1, landingElapsedMs / 300));
-      const idlePulse = 0.5 + 0.5 * Math.sin(timeSec * 2.4);
+      const idlePulse = this.animationsEnabled
+        ? 0.5 + 0.5 * Math.sin(timeSec * 2.4)
+        : 0.5;
 
       ctx.save();
 
@@ -157,7 +184,11 @@
       );
       ctx.fill();
 
-      if (landingElapsedMs >= 0 && landingElapsedMs < 300) {
+      if (
+        this.animationsEnabled &&
+        landingElapsedMs >= 0 &&
+        landingElapsedMs < 300
+      ) {
         ctx.save();
         ctx.globalAlpha = 1 - landingProgress;
         ctx.strokeStyle = "#6ee7b7";

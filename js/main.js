@@ -30,7 +30,9 @@
       this.tileInteraction = new TileMemory.TileInteraction();
       this.playerCharacter = new TileMemory.PlayerCharacter();
       this.playerCharacter.placeAt(this.boardGrid.start.row, this.boardGrid.start.col);
-      this.audioManager = new TileMemory.AudioManager();
+      this.settingsManager = new TileMemory.SettingsManager();
+      this.audioManager = new TileMemory.AudioManager(this.settingsManager);
+      this.animationsEnabled = this.settingsManager.get("animationsEnabled");
 
       this.currentScreen = "menu";
       this.isPaused = false;
@@ -38,6 +40,7 @@
       this._pausedDurationMs = 0;
       this.hoveredTileId = null;
       this._animRafId = null;
+      this._animTimeoutId = null;
       this._outcomeTimerId = null;
       this._celebrationStartMs = null;
       this._tileFeedback = null;
@@ -121,6 +124,7 @@
         levels: TileMemory.LEVELS,
         getLevelMetrics: TileMemory.getLevelMetrics,
         onLevelSelect: (levelId) => this.selectLevel(levelId),
+        onShowSettings: () => this.openSettingsScreen(),
         onStartGame: () => this.openGameScreen(),
         onReturnToMenu: () => this.openMenuScreen(),
         onShowLevelSelect: () => this.openLevelSelectScreen(),
@@ -147,8 +151,98 @@
       this._bindCanvasEvents(canvas);
       this._bindKeyboardEvents(canvas);
       this.audioManager.init();
+      this._bindSettingsControls();
       this.hudManager.init(this.activeLevel, this.progressionManager);
       this.canvasManager.init();
+      this._syncSettingsControls();
+    }
+
+    /**
+     * Binds persistent settings inputs and their live application behavior.
+     */
+    _bindSettingsControls() {
+      document.querySelectorAll("[data-setting]").forEach((input) => {
+        const eventName = input.type === "checkbox" ? "change" : "input";
+        input.addEventListener(eventName, () => {
+          const value =
+            input.type === "checkbox" ? input.checked : Number(input.value);
+          const setting = input.dataset.setting;
+          this.settingsManager.set(setting, value);
+
+          const output = document.querySelector(
+            `[data-setting-output="${setting}"]`
+          );
+          if (output) {
+            output.textContent = `${value}%`;
+          }
+
+          if (
+            setting === "musicEnabled" ||
+            setting === "sfxEnabled" ||
+            setting === "masterVolume" ||
+            setting === "musicVolume" ||
+            setting === "sfxVolume"
+          ) {
+            this.audioManager.applySettings();
+          } else if (setting === "animationsEnabled") {
+            this._applyAnimationPreference();
+          }
+        });
+      });
+
+      const resetButton = document.getElementById("btn-settings-reset");
+      if (resetButton) {
+        resetButton.addEventListener("click", () => {
+          this.settingsManager.reset();
+          this._syncSettingsControls();
+          this.audioManager.applySettings();
+        });
+      }
+    }
+
+    _syncSettingsControls() {
+      document.querySelectorAll("[data-setting]").forEach((input) => {
+        const value = this.settingsManager.get(input.dataset.setting);
+        if (input.type === "checkbox") {
+          input.checked = value;
+        } else {
+          input.value = String(value);
+        }
+      });
+      document.querySelectorAll("[data-setting-output]").forEach((output) => {
+        output.textContent = `${this.settingsManager.get(
+          output.dataset.settingOutput
+        )}%`;
+      });
+      this._applyAnimationPreference();
+    }
+
+    openSettingsScreen() {
+      if (this.currentScreen !== "menu" || !this.hudManager) {
+        return;
+      }
+      this._syncSettingsControls();
+      this.hudManager.showSettingsScreen();
+    }
+
+    _applyAnimationPreference() {
+      const prefersReducedMotion =
+        typeof global.matchMedia === "function" &&
+        global.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      const preferenceEnabled = this.settingsManager.get("animationsEnabled");
+      this.animationsEnabled = preferenceEnabled && !prefersReducedMotion;
+      document.body.classList.toggle("animations-disabled", !preferenceEnabled);
+      this.playerCharacter.setAnimationsEnabled(this.animationsEnabled);
+      this.blockerSystem.setAnimationsEnabled(this.animationsEnabled);
+
+      const isRenderLoopActive =
+        this._animRafId !== null || this._animTimeoutId !== null;
+      if (isRenderLoopActive) {
+        this._stopRenderLoop();
+        this._startRenderLoop();
+      } else if (this.currentScreen === "game") {
+        this.render();
+      }
     }
 
     /**
@@ -550,15 +644,16 @@
     }
 
     /**
-     * Starts the 60fps animation loop for character idle bobbing, movement, and celebration.
+     * Updates animated visuals smoothly or at a lower rate when animations are disabled.
      */
     _startRenderLoop() {
-      if (this._animRafId !== null) {
+      if (this._animRafId !== null || this._animTimeoutId !== null) {
         return;
       }
       const tick = () => {
+        this._animRafId = null;
+        this._animTimeoutId = null;
         if (this.currentScreen !== "game" || this.isPaused) {
-          this._animRafId = null;
           return;
         }
         const nowMs = performance.now();
@@ -567,9 +662,17 @@
           this.blockerSystem.update(nowMs, this.playerCharacter.getOccupiedTiles());
         }
         this.render(nowMs);
-        this._animRafId = global.requestAnimationFrame(tick);
+        if (this.animationsEnabled) {
+          this._animRafId = global.requestAnimationFrame(tick);
+        } else {
+          this._animTimeoutId = global.setTimeout(tick, 100);
+        }
       };
-      this._animRafId = global.requestAnimationFrame(tick);
+      if (this.animationsEnabled) {
+        this._animRafId = global.requestAnimationFrame(tick);
+      } else {
+        this._animTimeoutId = global.setTimeout(tick, 100);
+      }
     }
 
     /**
@@ -579,6 +682,10 @@
       if (this._animRafId !== null) {
         global.cancelAnimationFrame(this._animRafId);
         this._animRafId = null;
+      }
+      if (this._animTimeoutId !== null) {
+        global.clearTimeout(this._animTimeoutId);
+        this._animTimeoutId = null;
       }
     }
 
@@ -916,6 +1023,10 @@
      */
     _syncTutorialHint(phase, result) {
       if (!this.hudManager) return;
+      if (!this.settingsManager.get("showTutorialHints")) {
+        this.hudManager.updateTutorialHint(false);
+        return;
+      }
 
       const { GAME_PHASES } = TileMemory;
       const hasBlockers = (this.activeLevel.blockerCount || 0) > 0;
@@ -1036,6 +1147,7 @@
     render(timeMs = performance.now()) {
       if (!this.renderer || !this.canvasManager || !this.boardGrid) return;
       const gameTimeMs = this._getGameTime(timeMs);
+      const visualTimeMs = this.animationsEnabled ? gameTimeMs : 0;
       const isPreview =
         this.previewController &&
         this.previewController.phase === TileMemory.GAME_PHASES.PREVIEW;
@@ -1044,10 +1156,10 @@
         this.previewController.phase === TileMemory.GAME_PHASES.ACTIVE;
 
       const celebrationElapsedMs =
-        this._celebrationStartMs !== null
+        this.animationsEnabled && this._celebrationStartMs !== null
           ? Math.max(0, gameTimeMs - this._celebrationStartMs)
           : null;
-      const previewElapsedMs = isPreview
+      const previewElapsedMs = isPreview && this.animationsEnabled
         ? Math.max(
             0,
             this.previewController.previewTotalMs -
@@ -1077,9 +1189,9 @@
           currentPos: isActive ? this.tileInteraction.currentPos : null,
           playerCharacter: this.playerCharacter,
           blockers: this.blockerSystem ? this.blockerSystem.getBlockers() : null,
-          timeMs: gameTimeMs,
+          timeMs: visualTimeMs,
           previewElapsedMs,
-          tileFeedback: this._tileFeedback,
+          tileFeedback: this.animationsEnabled ? this._tileFeedback : null,
           celebrationElapsedMs,
         }
       );

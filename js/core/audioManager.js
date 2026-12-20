@@ -15,9 +15,9 @@
    * The audio context is created only after a user gesture.
    */
   class AudioManager {
-    constructor() {
-      this.musicEnabled = true;
-      this.sfxEnabled = true;
+    constructor(settingsManager) {
+      this.settingsManager = settingsManager;
+      this._readSettings();
       this.isSupported = Boolean(global.AudioContext || global.webkitAudioContext);
       this.context = null;
       this.masterGain = null;
@@ -67,22 +67,26 @@
         return;
       }
 
-      if (channel === "music") {
-        this.musicEnabled = !this.musicEnabled;
-      } else {
-        this.sfxEnabled = !this.sfxEnabled;
-      }
-      this._updateToggleButtons();
+      const setting = channel === "music" ? "musicEnabled" : "sfxEnabled";
+      this.settingsManager.set(setting, !this.settingsManager.get(setting));
+      this.applySettings();
+    }
 
+    applySettings() {
+      this._readSettings();
+      this._updateToggleButtons();
       if (this.context) {
-        if (channel === "music") {
-          if (this.musicEnabled) {
-            this._startMusic();
-          } else {
-            this._stopMusic();
-          }
+        this._setGain(this.masterGain, this.masterVolume / 100, 0.06);
+        this._setGain(
+          this.sfxGain,
+          this.sfxEnabled ? this.sfxVolume / 100 : 0,
+          0.05
+        );
+        if (this.musicEnabled) {
+          this._setGain(this.musicGain, this.musicVolume / 100, 0.08);
+          this._startMusic();
         } else {
-          this._setGain(this.sfxGain, this.sfxEnabled ? 0.72 : 0, 0.04);
+          this._stopMusic();
         }
       } else if (this.musicEnabled || this.sfxEnabled) {
         this._ensureAudio();
@@ -112,7 +116,7 @@
         this.masterGain = this.context.createGain();
         this.musicGain = this.context.createGain();
         this.sfxGain = this.context.createGain();
-        this.masterGain.gain.value = 0.9;
+        this.masterGain.gain.value = 0;
         this.musicGain.gain.value = 0;
         this.sfxGain.gain.value = 0;
         this.musicGain.connect(this.masterGain);
@@ -129,13 +133,27 @@
         }
       }
 
-      this._setGain(this.sfxGain, this.sfxEnabled ? 0.72 : 0, 0.04);
+      this._setGain(this.masterGain, this.masterVolume / 100, 0.06);
+      this._setGain(
+        this.sfxGain,
+        this.sfxEnabled ? this.sfxVolume / 100 : 0,
+        0.05
+      );
       if (this.musicEnabled) {
+        this._setGain(this.musicGain, this.musicVolume / 100, 0.08);
         this._startMusic();
       } else {
         this._stopMusic();
       }
       return true;
+    }
+
+    _readSettings() {
+      this.musicEnabled = this.settingsManager.get("musicEnabled");
+      this.sfxEnabled = this.settingsManager.get("sfxEnabled");
+      this.masterVolume = this.settingsManager.get("masterVolume");
+      this.musicVolume = this.settingsManager.get("musicVolume");
+      this.sfxVolume = this.settingsManager.get("sfxVolume");
     }
 
     _updateToggleButtons() {
@@ -169,7 +187,7 @@
       if (!this.musicEnabled || !this.context || this._musicTimerId !== null) {
         return;
       }
-      this._setGain(this.musicGain, 0.34, 0.12);
+      this._setGain(this.musicGain, this.musicVolume / 100, 0.12);
       this._scheduleMusicNote();
     }
 
