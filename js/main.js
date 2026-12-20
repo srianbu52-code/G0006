@@ -549,7 +549,7 @@
         const nowMs = performance.now();
         this.playerCharacter.update(this._getGameTime(nowMs));
         if (this.blockerSystem) {
-          this.blockerSystem.update(nowMs, this.tileInteraction.currentPos);
+          this.blockerSystem.update(nowMs, this.playerCharacter.getOccupiedTiles());
         }
         this.render(nowMs);
         this._animRafId = global.requestAnimationFrame(tick);
@@ -611,7 +611,7 @@
       }
       this.playerCharacter.update(gameTimeMs);
       if (this.blockerSystem) {
-        this.blockerSystem.pause(nowMs, this.tileInteraction.currentPos);
+        this.blockerSystem.pause(nowMs, this.playerCharacter.getOccupiedTiles());
       }
       this.render(nowMs);
 

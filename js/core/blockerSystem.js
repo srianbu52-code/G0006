@@ -4,7 +4,7 @@
   const TileMemory = (global.TileMemory = global.TileMemory || {});
 
   const DEFAULT_STEP_INTERVAL_MS = 1150;
-  const DEFAULT_SLIDE_MS = 320;
+  const DEFAULT_SLIDE_MS = 360;
 
   /**
    * Computes greatest common divisor and least common multiple for cycle lengths.
@@ -195,6 +195,11 @@
           isSliding: false,
           lastTickIndex: -1,
           pausedForPlayer: false,
+          pausedDurationMs: 0,
+          waitStartedAtMs: null,
+          waitPhaseMs: 0,
+          waitTargetIndex: null,
+          waitPreviousIndex: null,
         };
 
         this.blockers.push(blocker);
@@ -225,6 +230,11 @@
         blocker.isSliding = false;
         blocker.lastTickIndex = -1;
         blocker.pausedForPlayer = false;
+        blocker.pausedDurationMs = 0;
+        blocker.waitStartedAtMs = null;
+        blocker.waitPhaseMs = 0;
+        blocker.waitTargetIndex = null;
+        blocker.waitPreviousIndex = null;
       }
     }
 
@@ -250,7 +260,7 @@
     /**
      * Freezes blocker positions and remembers the pause time.
      * @param {number} [nowMs]
-     * @param {{ row: number, col: number }|null} [playerPos]
+     * @param {{ row: number, col: number }|Array<{ row: number, col: number }>|null} [playerPos]
      * @returns {boolean}
      */
     pause(nowMs = performance.now(), playerPos = null) {
@@ -272,7 +282,13 @@
       if (this._pausedAtMs === null) {
         return false;
       }
-      this._startTimeMs += nowMs - this._pausedAtMs;
+      const pausedDurationMs = nowMs - this._pausedAtMs;
+      this._startTimeMs += pausedDurationMs;
+      for (const blocker of this.blockers) {
+        if (blocker.waitStartedAtMs !== null) {
+          blocker.waitStartedAtMs += pausedDurationMs;
+        }
+      }
       this._pausedAtMs = null;
       this.active = this.blockers.length > 0;
       return true;
@@ -289,60 +305,92 @@
 
     /**
      * Advances every blocker along its predictable sequence.
-     * If the player occupies the blocker's next target tile, the blocker waits
-     * safely on its previous tile until the player moves away.
+     * If the player occupies either end of a blocker slide, it waits until clear.
      * @param {number} [nowMs]
-     * @param {{ row: number, col: number }|null} [playerPos]
+     * @param {{ row: number, col: number }|Array<{ row: number, col: number }>|null} [playerPos]
      */
     update(nowMs = performance.now(), playerPos = null) {
       if (!this.active || this.blockers.length === 0) {
         return;
       }
 
-      const elapsed = Math.max(0, nowMs - this._startTimeMs);
-      const tickIndex = Math.floor(elapsed / this.stepIntervalMs);
-      const phaseMs = elapsed % this.stepIntervalMs;
+      const playerPositions = Array.isArray(playerPos)
+        ? playerPos
+        : playerPos
+          ? [playerPos]
+          : [];
+      const playerOccupies = (tile) =>
+        playerPositions.some(
+          (position) => position.row === tile.row && position.col === tile.col
+        );
 
       for (const blocker of this.blockers) {
         const len = blocker.sequence.length;
         if (len < 2) continue;
 
+        if (blocker.waitStartedAtMs !== null) {
+          const waitingTarget = blocker.sequence[blocker.waitTargetIndex];
+          const waitingPrevious = blocker.sequence[blocker.waitPreviousIndex];
+          if (playerOccupies(waitingTarget) || playerOccupies(waitingPrevious)) {
+            blocker.stepIndex = blocker.waitPreviousIndex;
+            blocker.visualRow = waitingPrevious.row;
+            blocker.visualCol = waitingPrevious.col;
+            blocker.nextRow = waitingTarget.row;
+            blocker.nextCol = waitingTarget.col;
+            blocker.isSliding = false;
+            blocker.pausedForPlayer = true;
+            continue;
+          }
+
+          blocker.pausedDurationMs +=
+            nowMs - blocker.waitStartedAtMs + blocker.waitPhaseMs;
+          blocker.waitStartedAtMs = null;
+          blocker.waitPhaseMs = 0;
+          blocker.waitTargetIndex = null;
+          blocker.waitPreviousIndex = null;
+          blocker.pausedForPlayer = false;
+        }
+
+        const elapsed = Math.max(
+          0,
+          nowMs - this._startTimeMs - blocker.pausedDurationMs
+        );
+        const tickIndex = Math.floor(elapsed / this.stepIntervalMs);
+        const phaseMs = elapsed % this.stepIntervalMs;
         const cycleSteps = (tickIndex + blocker.phaseOffset) % len;
         const prevSteps = (cycleSteps - 1 + len) % len;
         const nextSteps = (cycleSteps + 1) % len;
-
         const targetTile = blocker.sequence[cycleSteps];
         const prevTile = blocker.sequence[prevSteps];
         const upcomingTile = blocker.sequence[nextSteps];
-
-        const playerOnTarget = Boolean(
-          playerPos &&
-            playerPos.row === targetTile.row &&
-            playerPos.col === targetTile.col
-        );
-
-        if (tickIndex !== blocker.lastTickIndex) {
-          blocker.lastTickIndex = tickIndex;
-          blocker.pausedForPlayer = playerOnTarget;
-        }
-
-        if (blocker.pausedForPlayer) {
+        const isSliding = tickIndex > 0 && phaseMs < this.slideMs;
+        if (
+          playerOccupies(targetTile) ||
+          (isSliding && playerOccupies(prevTile))
+        ) {
+          blocker.waitStartedAtMs = nowMs;
+          blocker.waitPhaseMs = phaseMs;
+          blocker.waitTargetIndex = cycleSteps;
+          blocker.waitPreviousIndex = prevSteps;
           blocker.stepIndex = prevSteps;
           blocker.visualRow = prevTile.row;
           blocker.visualCol = prevTile.col;
           blocker.nextRow = targetTile.row;
           blocker.nextCol = targetTile.col;
           blocker.isSliding = false;
+          blocker.pausedForPlayer = true;
           continue;
         }
 
+        blocker.lastTickIndex = tickIndex;
+        blocker.pausedForPlayer = false;
         blocker.stepIndex = cycleSteps;
         blocker.nextRow = upcomingTile.row;
         blocker.nextCol = upcomingTile.col;
 
-        if (tickIndex > 0 && phaseMs < this.slideMs) {
-          const t = phaseMs / this.slideMs;
-          const eased = 1 - Math.pow(1 - t, 3);
+        if (isSliding) {
+          const t = Math.max(0, Math.min(1, phaseMs / this.slideMs));
+          const eased = t * t * (3 - 2 * t);
           blocker.visualRow = prevTile.row + (targetTile.row - prevTile.row) * eased;
           blocker.visualCol = prevTile.col + (targetTile.col - prevTile.col) * eased;
           blocker.isSliding = true;
@@ -366,12 +414,21 @@
         if (current && current.row === row && current.col === col) {
           return true;
         }
-        if (
-          blocker.isSliding &&
-          Math.round(blocker.visualRow) === row &&
-          Math.round(blocker.visualCol) === col
-        ) {
-          return true;
+        if (blocker.isSliding) {
+          const previous =
+            blocker.sequence[
+              (blocker.stepIndex - 1 + blocker.sequence.length) %
+                blocker.sequence.length
+            ];
+          if (previous && previous.row === row && previous.col === col) {
+            return true;
+          }
+          if (
+            Math.round(blocker.visualRow) === row &&
+            Math.round(blocker.visualCol) === col
+          ) {
+            return true;
+          }
         }
       }
       return false;
@@ -389,6 +446,14 @@
           ids.add(`${current.row}-${current.col}`);
         }
         if (blocker.isSliding) {
+          const previous =
+            blocker.sequence[
+              (blocker.stepIndex - 1 + blocker.sequence.length) %
+                blocker.sequence.length
+            ];
+          if (previous) {
+            ids.add(`${previous.row}-${previous.col}`);
+          }
           ids.add(`${Math.round(blocker.visualRow)}-${Math.round(blocker.visualCol)}`);
         }
       }

@@ -955,6 +955,32 @@
         const half = size / 2;
         const r = Math.max(5, size * 0.24);
 
+        if (blocker.isSliding && blocker.sequence && blocker.sequence.length > 1) {
+          const previous =
+            blocker.sequence[
+              (blocker.stepIndex - 1 + blocker.sequence.length) %
+                blocker.sequence.length
+            ];
+          const motionX = (blocker.visualCol - previous.col) * stride;
+          const motionY = (blocker.visualRow - previous.row) * stride;
+          const motionLength = Math.hypot(motionX, motionY);
+          if (motionLength > 0) {
+            const trailLength = size * 0.55;
+            ctx.save();
+            ctx.strokeStyle = `rgba(251, 146, 60, ${(0.2 + pulse * 0.12).toFixed(3)})`;
+            ctx.lineWidth = Math.max(3, size * 0.2);
+            ctx.lineCap = "round";
+            ctx.beginPath();
+            ctx.moveTo(cx, cy);
+            ctx.lineTo(
+              cx - (motionX / motionLength) * trailLength,
+              cy - (motionY / motionLength) * trailLength
+            );
+            ctx.stroke();
+            ctx.restore();
+          }
+        }
+
         ctx.save();
         ctx.shadowColor = `rgba(251, 146, 60, ${(0.35 + pulse * 0.25).toFixed(3)})`;
         ctx.shadowBlur = 14;

@@ -18,8 +18,9 @@
       this._fromRow = 0;
       this._fromCol = 0;
       this._moveStartTime = 0;
-      this._moveDurationMs = 180;
+      this._moveDurationMs = 240;
       this._isMoving = false;
+      this._landedAtMs = -Infinity;
     }
 
     /**
@@ -35,6 +36,7 @@
       this._fromRow = row;
       this._fromCol = col;
       this._isMoving = false;
+      this._landedAtMs = -Infinity;
     }
 
     /**
@@ -43,6 +45,20 @@
      */
     isMoving() {
       return this._isMoving;
+    }
+
+    /**
+     * Returns the tiles occupied by the character during a move.
+     * @returns {Array<{ row: number, col: number }>}
+     */
+    getOccupiedTiles() {
+      if (!this._isMoving) {
+        return [{ row: this.row, col: this.col }];
+      }
+      return [
+        { row: this._fromRow, col: this._fromCol },
+        { row: this.row, col: this.col },
+      ];
     }
 
     /**
@@ -63,6 +79,7 @@
       this.col = col;
       this._moveStartTime = nowMs;
       this._isMoving = true;
+      this._landedAtMs = -Infinity;
       return true;
     }
 
@@ -79,8 +96,8 @@
 
       const elapsed = nowMs - this._moveStartTime;
       const t = Math.max(0, Math.min(1, elapsed / this._moveDurationMs));
-      // Smooth ease-out cubic interpolation
-      const eased = 1 - Math.pow(1 - t, 3);
+      const eased =
+        t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
 
       this.visualRow = this._fromRow + (this.row - this._fromRow) * eased;
       this.visualCol = this._fromCol + (this.col - this._fromCol) * eased;
@@ -89,6 +106,7 @@
         this.visualRow = this.row;
         this.visualCol = this.col;
         this._isMoving = false;
+        this._landedAtMs = nowMs;
       }
     }
 
@@ -109,15 +127,18 @@
 
       // Gentle idle bobbing & subtle hop arc during movement
       const timeSec = timeMs / 1000;
-      const bobOffset = Math.sin(timeSec * 3.4) * (tileSize * 0.035);
+      const bobOffset = Math.sin(timeSec * 2.8) * (tileSize * 0.035);
       let hopArc = 0;
       if (this._isMoving) {
         const t = Math.max(0, Math.min(1, (timeMs - this._moveStartTime) / this._moveDurationMs));
-        hopArc = Math.sin(t * Math.PI) * (tileSize * 0.12);
+        hopArc = Math.sin(t * Math.PI) * (tileSize * 0.14);
       }
 
       const bodyR = Math.max(8, tileSize * 0.25);
       const drawY = cy + bobOffset - hopArc;
+      const landingElapsedMs = timeMs - this._landedAtMs;
+      const landingProgress = Math.max(0, Math.min(1, landingElapsedMs / 300));
+      const idlePulse = 0.5 + 0.5 * Math.sin(timeSec * 2.4);
 
       ctx.save();
 
@@ -136,14 +157,42 @@
       );
       ctx.fill();
 
+      if (landingElapsedMs >= 0 && landingElapsedMs < 300) {
+        ctx.save();
+        ctx.globalAlpha = 1 - landingProgress;
+        ctx.strokeStyle = "#6ee7b7";
+        ctx.lineWidth = Math.max(1.5, tileSize * 0.035);
+        ctx.beginPath();
+        ctx.ellipse(
+          cx,
+          cy + bodyR * 0.9,
+          bodyR * (0.85 + landingProgress * 0.85),
+          bodyR * (0.24 + landingProgress * 0.08),
+          0,
+          0,
+          Math.PI * 2
+        );
+        ctx.stroke();
+        ctx.restore();
+      }
+
       // 2. Subtle outer aura for high visibility over both slate and green tiles
-      const aura = ctx.createRadialGradient(cx, drawY, bodyR * 0.2, cx, drawY, bodyR * 1.45);
-      aura.addColorStop(0, "rgba(56, 189, 248, 0.32)");
+      const auraRadius = bodyR * (1.42 + idlePulse * 0.08);
+      const aura = ctx.createRadialGradient(cx, drawY, bodyR * 0.2, cx, drawY, auraRadius);
+      aura.addColorStop(0, `rgba(56, 189, 248, ${(0.26 + idlePulse * 0.08).toFixed(3)})`);
       aura.addColorStop(1, "rgba(56, 189, 248, 0)");
       ctx.fillStyle = aura;
       ctx.beginPath();
-      ctx.arc(cx, drawY, bodyR * 1.45, 0, Math.PI * 2);
+      ctx.arc(cx, drawY, auraRadius, 0, Math.PI * 2);
       ctx.fill();
+
+      if (this._isMoving) {
+        const lean =
+          (this.col - this._fromCol) * 0.08 + (this.row - this._fromRow) * 0.035;
+        ctx.translate(cx, drawY);
+        ctx.rotate(lean);
+        ctx.translate(-cx, -drawY);
+      }
 
       // 3. Antenna crest & glowing amber-gold gem
       const antennaTopY = drawY - bodyR * 1.24;
