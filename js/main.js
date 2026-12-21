@@ -1016,6 +1016,7 @@
       if (this.currentScreen === "game") {
         this.blockerSystem.start(performance.now());
         this.previewController.start(this.boardGrid);
+        this._startRenderLoop();
         this.hudManager.hideLoading();
       }
     }
